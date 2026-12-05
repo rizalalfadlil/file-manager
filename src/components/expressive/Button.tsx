@@ -1,0 +1,151 @@
+import React from "react";
+import { Icon } from "./Icon";
+
+export type ButtonVariant = "filled" | "tonal" | "elevated" | "outlined" | "text";
+export type ButtonSize = "xs" | "sm" | "md" | "lg" | "xl";
+export type ButtonShape = "round" | "square" | "icon";
+export type ButtonAlign = "center" | "start" | "end";
+
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  align?: ButtonAlign;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  shape?: ButtonShape;
+  icon?: string;
+  trailingIcon?: string;
+  iconFilled?: boolean;
+}
+
+const ICON_SIZE_MAP: Record<ButtonSize, number> = {
+  xs: 16,
+  sm: 18,
+  md: 20,
+  lg: 22,
+  xl: 26,
+};
+
+export const Button: React.FC<ButtonProps> = ({
+  variant = "filled",
+  size = "sm",
+  shape = "round",
+  icon,
+  trailingIcon,
+  iconFilled = false,
+  className = "",
+  children,
+  align = "center",
+  ...rest
+}) => {
+  const iconSize = ICON_SIZE_MAP[size];
+
+  return (
+    <button
+      className={`md-btn md-btn--${align} md-btn--${variant} md-btn--${size} md-btn--${shape} ${className}`}
+      {...rest}
+    >
+      {icon && <Icon name={icon} size={iconSize} filled={iconFilled} />}
+      {shape !== "icon" && children}
+      {trailingIcon && shape !== "icon" && <Icon name={trailingIcon} size={iconSize} filled={iconFilled} />}
+    </button>
+  );
+};
+
+export interface SplitButtonProps {
+  label: string;
+  icon?: string;
+  variant?: "filled" | "tonal" | "outlined";
+  size?: ButtonSize;
+  onPrimaryClick?: () => void;
+  onMenuClick?: () => void;
+}
+
+export const SplitButton: React.FC<SplitButtonProps> = ({
+  label,
+  icon,
+  variant = "filled",
+  size = "md",
+  onPrimaryClick,
+  onMenuClick,
+}) => {
+  return (
+    <div className="md-split-btn">
+      <Button variant={variant} size={size} icon={icon} onClick={onPrimaryClick}>
+        {label}
+      </Button>
+      <Button
+        variant={variant}
+        size={size}
+        icon="keyboard_arrow_down"
+        aria-label="More options"
+        onClick={onMenuClick}
+      />
+    </div>
+  );
+};
+
+export interface ButtonGroupOption {
+  value: string;
+  label: string;
+  icon?: string;
+}
+
+export interface ButtonGroupProps {
+  options: ButtonGroupOption[];
+  value: string;
+  onChange: (value: string) => void;
+}
+
+export const ButtonGroup: React.FC<ButtonGroupProps> = ({
+  options,
+  value,
+  onChange,
+}) => {
+  return (
+    <div className="md-btn-group" role="group">
+      {options.map((opt) => {
+        const selected = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            className={`md-btn-group__item ${selected ? "is-selected" : ""}`}
+            onClick={() => onChange(opt.value)}
+            aria-pressed={selected}
+          >
+            {opt.icon && <Icon name={opt.icon} size={18} filled={selected} />}
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+export interface FABProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: string;
+  label?: string;
+  size?: "sm" | "md" | "lg";
+  tone?: "primary" | "secondary" | "tertiary" | "vibrant";
+}
+
+export const FAB: React.FC<FABProps> = ({
+  icon,
+  label,
+  size = "md",
+  tone = "primary",
+  className = "",
+  ...rest
+}) => {
+  const isExtended = Boolean(label);
+  const iconSize = size === "lg" ? 30 : size === "sm" ? 20 : 24;
+
+  return (
+    <button
+      className={`md-fab ${isExtended ? "md-fab--extended" : `md-fab--${size}`} md-fab--${tone} ${className}`}
+      {...rest}
+    >
+      <Icon name={icon} size={iconSize} />
+      {label && <span>{label}</span>}
+    </button>
+  );
+};

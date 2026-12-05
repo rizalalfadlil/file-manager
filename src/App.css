@@ -1,0 +1,21 @@
+@import "tailwindcss";
+.background {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background-color: var(--md-sys-color-surface-container-low);
+  padding: 26px;
+  color: var(--md-sys-color-on-surface-container);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px;
+  border-radius: var(--md-sys-shape-corner-extra-large);
+}
+.containter {
+  padding: 26px;
+  margin: 0 auto;
+  max-width: 700px;
+}
