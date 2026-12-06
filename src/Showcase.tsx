@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import "./Showcase.css";
 import {
+  AnchorRect,
   Badge,
   Button,
   ButtonGroup,
@@ -8,17 +9,25 @@ import {
   CardBody,
   Chip,
   CircularProgress,
+  ContextMenu,
+  Dialog,
+  DialogOriginRect,
   EXPRESSIVE_SHAPES,
   ExpressiveShapeName,
   FAB,
   Icon,
   LinearProgress,
   LoadingIndicator,
+  Menu,
+  MenuPlacement,
+  ProgressSnackbar,
   ShapeContainer,
   Slider,
+  Snackbar,
   SplitButton,
   Switch,
   TextField,
+  Tooltip,
 } from "./components/expressive";
 
 type PaletteId = "berry" | "sage" | "amber" | "ocean";
@@ -136,6 +145,78 @@ function Showcase() {
   const [activeToolbar, setActiveToolbar] = useState("home");
   const [filledIcons, setFilledIcons] = useState(false);
   const [activeShape, setActiveShape] = useState<ExpressiveShapeName>("cookie-9");
+
+  // Floating elements state
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOrigin, setDialogOrigin] = useState<DialogOriginRect | null>(null);
+  const [dialogTitle, setDialogTitle] = useState("Konfirmasi Expressive");
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean;
+    message: string;
+    icon?: string;
+    actionLabel?: string;
+  }>({ open: false, message: "" });
+  const [contextMenu, setContextMenu] = useState<{
+    open: boolean;
+    x: number;
+    y: number;
+  }>({ open: false, x: 0, y: 0 });
+  const [anchoredMenu, setAnchoredMenu] = useState<{
+    open: boolean;
+    rect: AnchorRect | null;
+    placement: MenuPlacement;
+  }>({ open: false, rect: null, placement: "bottom-start" });
+  const [progressSnack, setProgressSnack] = useState<{
+    open: boolean;
+    progress?: number;
+  }>({ open: false, progress: 0 });
+
+  useEffect(() => {
+    if (!progressSnack.open || progressSnack.progress === undefined) return;
+    if (progressSnack.progress >= 100) return;
+    const timer = window.setInterval(() => {
+      setProgressSnack((prev) => {
+        if (!prev.open || prev.progress === undefined) return prev;
+        const next = Math.min(100, prev.progress + 4);
+        return { ...prev, progress: next };
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [progressSnack.open, progressSnack.progress]);
+
+  const openAnchoredMenu = (
+    e: React.MouseEvent<HTMLElement>,
+    placement: MenuPlacement
+  ) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setAnchoredMenu({
+      open: true,
+      rect: {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+      },
+      placement,
+    });
+  };
+
+  const openDialogFrom = (
+    e: React.MouseEvent<HTMLElement>,
+    title: string
+  ) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setDialogOrigin({
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+    });
+    setDialogTitle(title);
+    setDialogOpen(true);
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -726,6 +807,341 @@ function Showcase() {
           ))}
         </div>
       </section>
+
+      {/* 9. Floating Elements (Dialog, Snackbar, Tooltip & Context Menu) */}
+      <section className="showcase-section">
+        <div className="showcase-section__header">
+          <h2 className="md-headline-small" style={{ margin: 0 }}>
+            9. Elemen Mengambang (Dialog, Snackbar, Tooltip &amp; Context Menu)
+          </h2>
+          <span
+            className="md-body-medium"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
+            Animasi spring dari elemen pemicu menggunakan Motion
+          </span>
+        </div>
+
+        {/* Dialog Triggers */}
+        <div className="showcase-row" style={{ justifyContent: "space-between" }}>
+          <Button
+            variant="filled"
+            icon="open_in_new"
+            onClick={(e) => openDialogFrom(e, "Dialog dari Kiri")}
+          >
+            Dialog (Dari Kiri)
+          </Button>
+          <Button
+            variant="tonal"
+            icon="auto_awesome"
+            shape="square"
+            onClick={(e) => openDialogFrom(e, "Dialog dari Tengah")}
+          >
+            Dialog (Dari Tengah)
+          </Button>
+          <Button
+            variant="outlined"
+            icon="delete_sweep"
+            onClick={(e) => openDialogFrom(e, "Hapus File?")}
+          >
+            Dialog (Dari Kanan)
+          </Button>
+        </div>
+
+        {/* Snackbar & Tooltip Row */}
+        <div className="showcase-row" style={{ paddingTop: 6 }}>
+          <Button
+            variant="elevated"
+            icon="notifications"
+            onClick={() =>
+              setSnackbar({
+                open: true,
+                message: "File berhasil dipindahkan ke folder Proyek.",
+                icon: "check_circle",
+                actionLabel: "Urungkan",
+              })
+            }
+          >
+            Tampilkan Snackbar
+          </Button>
+
+          <Button
+            variant="filled"
+            icon="cloud_upload"
+            onClick={() => setProgressSnack({ open: true, progress: 0 })}
+          >
+            Progress Snackbar (0→100%)
+          </Button>
+
+          <Button
+            variant="tonal"
+            icon="sync"
+            onClick={() => setProgressSnack({ open: true, progress: undefined })}
+          >
+            Progress Indeterminate
+          </Button>
+
+          <Tooltip content="Plain Tooltip Expressive" placement="top">
+            <Button variant="tonal" size="sm" icon="info">
+              Hover / Focus (Top)
+            </Button>
+          </Tooltip>
+
+          <Tooltip
+            content="Rich Tooltip"
+            supportingText="Menampilkan informasi tambahan dengan gaya kartu Material 3 Expressive."
+            placement="bottom"
+          >
+            <Button variant="outlined" size="sm" icon="help">
+              Rich Tooltip (Bottom)
+            </Button>
+          </Tooltip>
+        </div>
+
+        {/* Anchored Menu Triggers (Top / Bottom / Left / Right) */}
+        <div className="showcase-row" style={{ paddingTop: 6 }}>
+          <span className="md-label-large">Anchored Menu:</span>
+          <Button
+            variant="outlined"
+            size="sm"
+            trailingIcon="arrow_drop_down"
+            onClick={(e) => openAnchoredMenu(e, "bottom-start")}
+          >
+            Menu Bawah
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            trailingIcon="arrow_drop_up"
+            onClick={(e) => openAnchoredMenu(e, "top-start")}
+          >
+            Menu Atas
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            trailingIcon="arrow_right"
+            onClick={(e) => openAnchoredMenu(e, "right-start")}
+          >
+            Menu Kanan
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="arrow_left"
+            onClick={(e) => openAnchoredMenu(e, "left-start")}
+          >
+            Menu Kiri
+          </Button>
+        </div>
+
+        {/* Interactive Context Menu Area */}
+        <div
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setContextMenu({ open: true, x: e.clientX, y: e.clientY });
+          }}
+          style={{
+            marginTop: 6,
+            padding: "24px 20px",
+            borderRadius: "var(--md-sys-shape-corner-large)",
+            border: "1.5px dashed var(--md-sys-color-outline)",
+            backgroundColor: "var(--md-sys-color-surface-container)",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            cursor: "context-menu",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <Icon name="mouse" size={24} />
+            <div>
+              <div className="md-title-small">Area Context Menu</div>
+              <div
+                className="md-body-small"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+              >
+                Klik kanan di area ini atau tekan tombol di samping untuk membuka menu.
+              </div>
+            </div>
+          </div>
+          <Button
+            variant="tonal"
+            size="sm"
+            icon="more_vert"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setContextMenu({ open: true, x: r.left, y: r.bottom + 6 });
+            }}
+          >
+            Buka Context Menu
+          </Button>
+        </div>
+      </section>
+
+      {/* Floating Portals */}
+      <Dialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        originRect={dialogOrigin}
+        icon="auto_awesome"
+        title={dialogTitle}
+        description="Dialog ini beranimasi spring langsung dari posisi tombol pemicu yang Anda klik."
+        actions={
+          <>
+            <Button variant="text" onClick={() => setDialogOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              variant="filled"
+              icon="check"
+              onClick={() => {
+                setDialogOpen(false);
+                setSnackbar({
+                  open: true,
+                  message: `Aksi "${dialogTitle}" dikonfirmasi!`,
+                  icon: "done_all",
+                });
+              }}
+            >
+              Setuju
+            </Button>
+          </>
+        }
+      >
+        <TextField
+          label="Catatan Opsional"
+          variant="outlined"
+          placeholder="Ketik sesuatu..."
+        />
+      </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        message={snackbar.message}
+        icon={snackbar.icon}
+        actionLabel={snackbar.actionLabel}
+        onAction={() =>
+          setSnackbar({
+            open: true,
+            message: "Tindakan dibatalkan!",
+            icon: "undo",
+          })
+        }
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+      />
+
+      <ContextMenu
+        open={contextMenu.open}
+        x={contextMenu.x}
+        y={contextMenu.y}
+        onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
+        items={[
+          {
+            id: "open",
+            label: "Buka Item",
+            icon: "open_in_new",
+            shortcut: "Enter",
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Membuka item...", icon: "folder_open" }),
+          },
+          {
+            id: "rename",
+            label: "Ubah Nama",
+            icon: "edit",
+            shortcut: "F2",
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Mode ubah nama aktif", icon: "edit" }),
+          },
+          {
+            id: "copy",
+            label: "Salin Tautan",
+            icon: "content_copy",
+            shortcut: "Ctrl+C",
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Tautan disalin ke clipboard", icon: "content_copy" }),
+          },
+          { id: "div-1", divider: true },
+          {
+            id: "delete",
+            label: "Hapus Permanen",
+            icon: "delete",
+            shortcut: "Del",
+            danger: true,
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Item dipindahkan ke sampah", icon: "delete" }),
+          },
+        ]}
+      />
+
+      <Menu
+        open={anchoredMenu.open}
+        anchorRect={anchoredMenu.rect}
+        placement={anchoredMenu.placement}
+        onClose={() => setAnchoredMenu((m) => ({ ...m, open: false }))}
+        items={[
+          {
+            id: "open",
+            label: "Buka Item",
+            icon: "open_in_new",
+            shortcut: "Enter",
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Membuka item...", icon: "folder_open" }),
+          },
+          {
+            id: "rename",
+            label: "Ubah Nama",
+            icon: "edit",
+            shortcut: "F2",
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Mode ubah nama aktif", icon: "edit" }),
+          },
+          {
+            id: "copy",
+            label: "Salin Tautan",
+            icon: "content_copy",
+            shortcut: "Ctrl+C",
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Tautan disalin ke clipboard", icon: "content_copy" }),
+          },
+          { id: "div-1", divider: true },
+          {
+            id: "delete",
+            label: "Hapus Permanen",
+            icon: "delete",
+            shortcut: "Del",
+            danger: true,
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Item dipindahkan ke sampah", icon: "delete" }),
+          },
+        ]}
+      />
+
+      <ProgressSnackbar
+        open={progressSnack.open}
+        progress={progressSnack.progress}
+        icon="cloud_upload"
+        message={
+          progressSnack.progress === undefined
+            ? "Menyinkronkan folder..."
+            : progressSnack.progress >= 100
+              ? "Unggahan selesai!"
+              : "Mengunggah aset proyek..."
+        }
+        subMessage={
+          progressSnack.progress === undefined
+            ? "Menunggu respons server"
+            : progressSnack.progress >= 100
+              ? "Semua file tersimpan"
+              : "3 dari 5 file"
+        }
+        actionLabel={progressSnack.progress !== undefined && progressSnack.progress >= 100 ? "Tutup" : "Batal"}
+        onAction={() => setProgressSnack({ open: false, progress: 0 })}
+        onClose={() => setProgressSnack({ open: false, progress: 0 })}
+        bottomOffset={snackbar.open ? 88 : 24}
+      />
     </div>
   );
 }

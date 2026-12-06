@@ -6,3 +6,7 @@ export * from "./Chips";
 export * from "./Controls";
 export * from "./LoadingIndicator";
 export * from "./ProgressIndicator";
+export * from "./Dialog";
+export * from "./Snackbar";
+export * from "./Tooltip";
+export * from "./Menu";

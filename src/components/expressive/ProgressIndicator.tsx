@@ -242,6 +242,8 @@ export interface CircularProgressProps {
   size?: number;
   strokeWidth?: number;
   showValue?: boolean;
+  color?: string;
+  trackColor?: string;
   className?: string;
   "aria-label"?: string;
 }
@@ -277,6 +279,8 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
   size = 56,
   strokeWidth = 5,
   showValue = false,
+  color = "var(--md-sys-color-primary)",
+  trackColor = "var(--md-sys-color-surface-container-highest)",
   className = "",
   "aria-label": ariaLabel = "Circular progress",
 }) => {
@@ -356,7 +360,7 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
             cy={cy}
             r={radius}
             fill="none"
-            stroke="var(--md-sys-color-surface-container-highest)"
+            stroke={trackColor}
             strokeWidth={strokeWidth}
           />
           <circle
@@ -365,7 +369,7 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
             cy={cy}
             r={radius}
             fill="none"
-            stroke="var(--md-sys-color-primary)"
+            stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeDasharray={isDeterminate ? circumference : `${circumference * 0.7} ${circumference}`}
@@ -412,14 +416,14 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
           cy={cy}
           r={radius}
           fill="none"
-          stroke="var(--md-sys-color-surface-container-highest)"
+          stroke={trackColor}
           strokeWidth={strokeWidth}
         />
         {wavyPath && (
           <path
             d={wavyPath}
             fill="none"
-            stroke="var(--md-sys-color-primary)"
+            stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"

@@ -12,6 +12,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: ButtonSize;
   shape?: ButtonShape;
   icon?: string;
+  trailingProp?: React.ReactNode;
   trailingIcon?: string;
   iconFilled?: boolean;
 }
@@ -30,6 +31,7 @@ export const Button: React.FC<ButtonProps> = ({
   shape = "round",
   icon,
   trailingIcon,
+  trailingProp,
   iconFilled = false,
   className = "",
   children,
@@ -45,6 +47,8 @@ export const Button: React.FC<ButtonProps> = ({
     >
       {icon && <Icon name={icon} size={iconSize} filled={iconFilled} />}
       {shape !== "icon" && children}
+      {shape !== "icon" && <span className="grow"></span>}
+      {trailingProp && shape !== "icon" && trailingProp}
       {trailingIcon && shape !== "icon" && <Icon name={trailingIcon} size={iconSize} filled={iconFilled} />}
     </button>
   );
@@ -85,7 +89,7 @@ export const SplitButton: React.FC<SplitButtonProps> = ({
 
 export interface ButtonGroupOption {
   value: string;
-  label: string;
+  label?: string;
   icon?: string;
 }
 
@@ -109,11 +113,14 @@ export const ButtonGroup: React.FC<ButtonGroupProps> = ({
             key={opt.value}
             type="button"
             className={`md-btn-group__item ${selected ? "is-selected" : ""}`}
+            style={opt.label ? {} : {
+              aspectRatio: "1 / 1", padding: 0, justifyContent: "center"
+            }}
             onClick={() => onChange(opt.value)}
             aria-pressed={selected}
           >
             {opt.icon && <Icon name={opt.icon} size={18} filled={selected} />}
-            <span>{opt.label}</span>
+            {opt.label && <span>{opt.label}</span>}
           </button>
         );
       })}
