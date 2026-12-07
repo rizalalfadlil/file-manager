@@ -15,6 +15,7 @@ import {
   EXPRESSIVE_SHAPES,
   ExpressiveShapeName,
   FAB,
+  FloatingToolbar,
   Icon,
   LinearProgress,
   LoadingIndicator,
@@ -128,7 +129,7 @@ const SAMPLE_ICONS = [
   "delete",
 ];
 
-function Showcase() {
+function Showcase({close} : {close?: () => void}) {
   const [darkMode, setDarkMode] = useState(false);
   const [palette, setPalette] = useState<PaletteId>("berry");
   const [selectedFilters, setSelectedFilters] = useState<string[]>([
@@ -170,6 +171,8 @@ function Showcase() {
     open: boolean;
     progress?: number;
   }>({ open: false, progress: 0 });
+  const [showBottomToolbar, setShowBottomToolbar] = useState(false);
+  const [toolbarAction, setToolbarAction] = useState("comment");
 
   useEffect(() => {
     if (!progressSnack.open || progressSnack.progress === undefined) return;
@@ -287,7 +290,7 @@ function Showcase() {
             squircle), dan ikon lokal Material Symbols Rounded.
           </p>
           <div className="showcase-row" style={{ marginTop: 6 }}>
-            <Button variant="filled" size="md" icon="rocket_launch">
+            <Button variant="filled" size="md" icon="rocket_launch" onClick={close}>
               Mulai Eksplorasi
             </Button>
             <Button
@@ -702,30 +705,39 @@ function Showcase() {
           className="showcase-row"
           style={{ justifyContent: "space-between", paddingTop: 10 }}
         >
-          <div className="md-floating-toolbar">
-            {[
-              { id: "home", label: "Beranda", icon: "home" },
-              { id: "files", label: "File", icon: "folder" },
-              { id: "shapes", label: "Shapes", icon: "interests" },
-              { id: "settings", label: "Setelan", icon: "settings" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`md-floating-toolbar__item ${
-                  activeToolbar === item.id ? "is-active" : ""
-                }`}
-                onClick={() => setActiveToolbar(item.id)}
-              >
-                <Icon
-                  name={item.icon}
-                  size={20}
-                  filled={activeToolbar === item.id}
-                />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
+          <FloatingToolbar
+            variant="standard"
+            items={[
+              {
+                id: "home",
+                label: "Beranda",
+                icon: "home",
+                active: activeToolbar === "home",
+                onClick: () => setActiveToolbar("home"),
+              },
+              {
+                id: "files",
+                label: "File",
+                icon: "folder",
+                active: activeToolbar === "files",
+                onClick: () => setActiveToolbar("files"),
+              },
+              {
+                id: "shapes",
+                label: "Shapes",
+                icon: "interests",
+                active: activeToolbar === "shapes",
+                onClick: () => setActiveToolbar("shapes"),
+              },
+              {
+                id: "settings",
+                label: "Setelan",
+                icon: "settings",
+                active: activeToolbar === "settings",
+                onClick: () => setActiveToolbar("settings"),
+              },
+            ]}
+          />
 
           <div className="showcase-row">
             <LoadingIndicator size={40} />
@@ -935,6 +947,96 @@ function Showcase() {
           </Button>
         </div>
 
+        {/* Floating Toolbar Showcase (Standard, Vibrant + FAB, Vertical, Fixed) */}
+        <div
+          className="showcase-row"
+          style={{ justifyContent: "space-between", paddingTop: 8, gap: 20 }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <span className="md-label-medium">Standard Icon-Only</span>
+            <FloatingToolbar
+              variant="standard"
+              items={[
+                {
+                  id: "share",
+                  icon: "share",
+                  ariaLabel: "Bagikan",
+                  active: toolbarAction === "share",
+                  onClick: () => setToolbarAction("share"),
+                },
+                {
+                  id: "comment",
+                  icon: "comment",
+                  ariaLabel: "Komentar",
+                  active: toolbarAction === "comment",
+                  onClick: () => setToolbarAction("comment"),
+                },
+                {
+                  id: "download",
+                  icon: "download",
+                  ariaLabel: "Unduh",
+                  active: toolbarAction === "download",
+                  onClick: () => setToolbarAction("download"),
+                },
+              ]}
+            />
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <span className="md-label-medium">Vibrant + Attached FAB</span>
+            <FloatingToolbar
+              variant="vibrant"
+              items={[
+                {
+                  id: "edit",
+                  icon: "edit",
+                  ariaLabel: "Edit",
+                  onClick: () =>
+                    setSnackbar({ open: true, message: "Mode Edit aktif", icon: "edit" }),
+                },
+                {
+                  id: "palette",
+                  icon: "palette",
+                  ariaLabel: "Warna",
+                  onClick: () =>
+                    setSnackbar({ open: true, message: "Pilih warna tema", icon: "palette" }),
+                },
+                {
+                  id: "star",
+                  icon: "star",
+                  ariaLabel: "Favorit",
+                  active: true,
+                },
+              ]}
+              fab={{
+                icon: "add",
+                onClick: () =>
+                  setSnackbar({ open: true, message: "Item baru dibuat!", icon: "add_circle" }),
+              }}
+            />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <FloatingToolbar
+              variant="standard"
+              orientation="vertical"
+              items={[
+                { id: "zoom_in", icon: "zoom_in", ariaLabel: "Perbesar" },
+                { id: "zoom_out", icon: "zoom_out", ariaLabel: "Perkecil" },
+                { id: "fit", icon: "fit_screen", ariaLabel: "Sesuaikan Layar" },
+              ]}
+            />
+            <Button
+              variant={showBottomToolbar ? "filled" : "tonal"}
+              size="sm"
+              icon="dock_to_bottom"
+              onClick={() => setShowBottomToolbar((v) => !v)}
+            >
+              {showBottomToolbar ? "Sembunyikan Fixed Toolbar" : "Tampilkan Fixed Toolbar"}
+            </Button>
+          </div>
+        </div>
+
         {/* Interactive Context Menu Area */}
         <div
           onContextMenu={(e) => {
@@ -1141,6 +1243,38 @@ function Showcase() {
         onAction={() => setProgressSnack({ open: false, progress: 0 })}
         onClose={() => setProgressSnack({ open: false, progress: 0 })}
         bottomOffset={snackbar.open ? 88 : 24}
+      />
+
+      <FloatingToolbar
+        visible={showBottomToolbar}
+        floating
+        variant="vibrant"
+        items={[
+          {
+            id: "share",
+            icon: "share",
+            ariaLabel: "Bagikan",
+            onClick: () =>
+              setSnackbar({ open: true, message: "Tautan dibagikan", icon: "share" }),
+          },
+          {
+            id: "comment",
+            icon: "comment",
+            ariaLabel: "Komentar",
+            active: true,
+          },
+          {
+            id: "download",
+            icon: "download",
+            ariaLabel: "Unduh",
+            onClick: () => setProgressSnack({ open: true, progress: 0 }),
+          },
+        ]}
+        fab={{
+          icon: "close",
+          tone: "tertiary",
+          onClick: () => setShowBottomToolbar(false),
+        }}
       />
     </div>
   );

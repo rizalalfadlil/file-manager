@@ -4,25 +4,39 @@ import {
   Button,
   ButtonGroup,
   Card,
-  Chip,
+  CardBody,
+  ContextMenu,
+  Dialog,
+  DialogOriginRect,
+  FloatingToolbar,
   Icon,
   Menu,
   MenuPlacement,
+  ShapeContainer,
+  Snackbar,
+  TextField,
 } from "../expressive";
-import { label } from "motion/react-client";
-import { fileList } from "../../../data/file";
-export default function Items() {
-  const paths = ["C:", "path", "to", "folder"];
+import { FileItem, fileList } from "../../../data/file";
+import Navigation from "./Navigation";
+import File from "./File";
+import HomeCard from "./HomeCard";
+export default function Items({ setFile, setClipboard }: { setFile: React.Dispatch<React.SetStateAction<FileItem[]>>; setClipboard: React.Dispatch<React.SetStateAction<FileItem[]>> }) {
+
   const DISPLAY_OPTIONS: { value: "list" | "grid"; icon: string }[] = [
     { value: "list", icon: "view_list" },
     { value: "grid", icon: "view_module" },
   ];
-
+  const [selectedFile, setSelectedFile] = useState<string[]>([]);
   const [anchoredMenu, setAnchoredMenu] = useState<{
     open: boolean;
     rect: AnchorRect | null;
     placement: MenuPlacement;
   }>({ open: false, rect: null, placement: "bottom-start" });
+  const [contextMenu, setContextMenu] = useState<{
+    open: boolean;
+    x: number;
+    y: number;
+  }>({ open: false, x: 0, y: 0 });
   const openAnchoredMenu = (
     e: React.MouseEvent<HTMLElement>,
     placement: MenuPlacement,
@@ -41,27 +55,42 @@ export default function Items() {
       placement,
     });
   };
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const [dialogOrigin, setDialogOrigin] = useState<DialogOriginRect | null>(null);
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean;
+    message: string;
+    icon?: string;
+    actionLabel?: string;
+  }>({ open: false, message: "" });
   const [filterBy, setFilterBy] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<"name" | "size" | "modified" | null>(
     null,
   );
-  const [selectedFile, setSelectedFile] = useState<string[]>([]);
+  const showBottomToolbar = selectedFile.length > 0;
   const [selectMode, setSelectMode] = useState(true);
   const handleFileClick = (
     event: React.MouseEvent<HTMLElement>,
     fileId: string,
+    left?: boolean,
   ) => {
     if (selectMode || event.ctrlKey) {
       if (event.ctrlKey) setSelectMode(true);
       setSelectedFile((prev) =>
         prev.includes(fileId)
-          ? prev.filter((id) => id !== fileId)
+          ? !left
+            ? prev.filter((id) => id !== fileId)
+            : prev
           : [...prev, fileId],
       );
     } else {
       setSelectedFile([fileId]);
     }
-    // if (event.ctrlKey) setSelectMode(true);
+    if (left) {
+      event.preventDefault();
+      setContextMenu({ open: true, x: event.clientX, y: event.clientY });
+    }
   };
   const invertSelection = () => {
     setSelectedFile((prev) => {
@@ -81,7 +110,6 @@ export default function Items() {
       setSortBy(null);
     }
   };
-
   const filteredFileList = fileList.filter((file) => {
     if (!filterBy) return true;
     return file.type === filterBy;
@@ -97,6 +125,19 @@ export default function Items() {
     return 0;
   });
 
+  const fileAction = (action: string) => {
+    if (action === "copy") {
+      const itemsToCopy = fileList.filter((f) => selectedFile.includes(f.id));
+      setClipboard(itemsToCopy);
+      setSnackbar({ open: true, message: "Item Copied", icon: "content_copy" });
+      setSelectedFile([]);
+    } else if (action === "move") {
+      const itemsToMove = fileList.filter((f) => selectedFile.includes(f.id));
+      setClipboard(itemsToMove);
+      setSnackbar({ open: true, message: "Item Moved", icon: "content_cut" });
+      setSelectedFile([]);
+    }
+  }
   const trailingText = (
     text: string | Date | null | undefined | number,
   ): React.ReactNode => {
@@ -116,6 +157,7 @@ export default function Items() {
     if (selectedFile.length === 0) {
       setSelectMode(false);
     }
+    setFile(fileList.filter((f) => selectedFile.includes(f.id)));
   }, [selectedFile]);
   const iconMap: Record<string, string> = {
     folder: "folder",
@@ -135,7 +177,7 @@ export default function Items() {
         anchorRect={anchoredMenu.rect}
         placement={anchoredMenu.placement}
         onClose={() => setAnchoredMenu((m) => ({ ...m, open: false }))}
-        items={Object.keys(iconMap).map((ic, index) => ({
+        items={Object.keys(iconMap).map((ic, _) => ({
           id: ic,
           label: ic,
           icon: iconMap[ic],
@@ -144,13 +186,159 @@ export default function Items() {
             filterBy === ic ? setFilterBy(null) : setFilterBy(ic),
         }))}
       />
-      <nav className="flex gap-2 items-center">
-        {paths.map((p, i) => (
-          <span className="flex items-center gap-2">
-            <Chip icon="folder" label={p} /> <Icon name="chevron_right" />
-          </span>
-        ))}
-      </nav>
+      <Dialog
+        open={renameOpen}
+        onClose={() => setRenameOpen(false)}
+        originRect={dialogOrigin}
+        title={"Rename " + (selectedFile[0] ? fileList.find((f) => f.id === selectedFile[0])?.name : "")}
+        actions={
+          <>
+            <Button onClick={() => setRenameOpen(false)}>
+              Rename
+            </Button>
+            <Button variant="text" onClick={() => setRenameOpen(false)}>
+              Cancel
+            </Button>
+          </>
+        }
+      ><TextField label="" leadingIcon="edit" /></Dialog>
+      <Dialog
+        open={propertiesOpen}
+        onClose={() => setPropertiesOpen(false)}
+        originRect={dialogOrigin}
+        title={(selectedFile[0] ? fileList.find((f) => f.id === selectedFile[0])?.name : "") + " Properties"}
+        actions={
+          <>
+            <Button onClick={() => setPropertiesOpen(false)}>
+              OK
+            </Button>
+          </>
+        }
+      >
+        {fileList.find((f) => f.id === selectedFile[0])?.thumbnail && (
+          <img
+            src={fileList.find((f) => f.id === selectedFile[0])?.thumbnail}
+            alt={fileList.find((f) => f.id === selectedFile[0])?.name}
+            className="w-full h-48 object-cover rounded-md mb-4"
+          />
+        )}
+        <table className="w-full">
+          <tbody>
+            <tr>
+              <td className="font-semibold">Name</td>
+              <td>{selectedFile[0] ? fileList.find((f) => f.id === selectedFile[0])?.name : ""}</td>
+            </tr>
+            <tr>
+              <td className="font-semibold">Size</td>
+              <td>{selectedFile[0] ? fileList.find((f) => f.id === selectedFile[0])?.size : ""}</td>
+            </tr>
+            <tr>
+              <td className="font-semibold">Last Modified</td>
+              <td>{selectedFile[0] ? String(fileList.find((f) => f.id === selectedFile[0])?.modified ?? "") : ""}</td>
+            </tr>
+            <tr>
+              <td className="font-semibold">Type</td>
+              <td>{selectedFile[0] ? fileList.find((f) => f.id === selectedFile[0])?.type : ""}</td>
+            </tr>
+          </tbody>
+        </table>
+      </Dialog>
+      <ContextMenu
+        open={contextMenu.open}
+        x={contextMenu.x}
+        y={contextMenu.y}
+        onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
+        items={[
+          {
+            id: "open",
+            label: "Buka Item",
+            icon: "open_in_new",
+            shortcut: "Enter",
+          },
+          {
+            id: "rename",
+            label: "Ubah Nama",
+            icon: "edit",
+            shortcut: "F2",
+            onSelect: () => {
+              setDialogOrigin({
+                left: contextMenu.x,
+                top: contextMenu.y,
+                width: 0,
+                height: 0,
+              });
+              setRenameOpen(true);
+            }
+          },
+          {
+            id: "properties",
+            label: "Properti",
+            icon: "info",
+            shortcut: "Ctrl + I",
+            onSelect: () => {
+              setDialogOrigin({
+                left: contextMenu.x,
+                top: contextMenu.y,
+                width: 0,
+                height: 0,
+              });
+              setPropertiesOpen(true);
+            }
+          },
+          { id: "div-1", divider: true },
+          {
+            id: "delete",
+            label: "Hapus Permanen",
+            icon: "delete",
+            shortcut: "Del",
+            danger: true,
+            onSelect: () =>
+              setSnackbar({ open: true, message: "Item dipindahkan ke sampah", icon: "delete" }),
+          },
+        ]}
+      />
+      <Snackbar
+        open={snackbar.open}
+        message={snackbar.message}
+        icon={snackbar.icon}
+        actionLabel={snackbar.actionLabel}
+        onAction={() =>
+          setSnackbar({
+            open: true,
+            message: "Tindakan dibatalkan!",
+            icon: "undo",
+          })
+        }
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+      />
+      <FloatingToolbar
+        visible={showBottomToolbar}
+        floating
+        variant="vibrant"
+        items={[
+          {
+            id: "open",
+            icon: "open_in_new",
+            ariaLabel: "Open",
+            onClick: () => {
+              setSelectedFile([]);
+            },
+          },
+          {
+            id: "copy",
+            icon: "content_copy",
+            ariaLabel: "Copy",
+            onClick: () => fileAction("copy"),
+          },
+          {
+            id: "move",
+            icon: "content_cut",
+            ariaLabel: "Move",
+            onClick: () => fileAction("move"),
+          },
+        ]}
+      />
+      <Navigation paths={["C:", "path", "to", "folder"]} />
       <div className="flex items-center justify-between">
         <h3 className="md-title-large">Folder Name</h3>
         <div className="flex gap-2 items-center">
@@ -212,61 +400,23 @@ export default function Items() {
       <hr
         style={{ borderColor: "var(--md-sys-color-surface-container-high)" }}
       />
-      <div
-        className={`overflow-y-auto gap-2 ${display === "list" ? " grid" : "flex flex-wrap"} h-auto min-h-0`}
-      >
-        {sortedFileList.map((file) =>
-          display === "list" ? (
-            <Button
-              align="start"
-              size="lg"
-              shape="square"
-              variant={selectedFile.includes(file.id) ? "tonal" : "text"}
-              trailingProp={sortBy && trailingText(file[sortBy])}
-              icon={iconMap[file.type] || "insert_drive_file"}
-              onClick={(event) => handleFileClick(event, file.id)}
-            >
-              {file.name}
-            </Button>
-          ) : (
-            <Card
-              onClick={(event) => handleFileClick(event, file.id)}
-              variant={
-                selectedFile.includes(file.id) ? "expressive" : "outlined"
-              }
-              interactive
-              children={
-                <div className="w-full">
-                  <div
-                    style={{
-                      borderRadius: "var(--md-sys-shape-corner-medium)",
-                      backgroundColor:
-                        "var(--md-sys-color-surface-container-high)",
-                    }}
-                    className="flex items-center w-full justify-center aspect-square"
-                  >
-                    {file.thumbnail ? (
-                      <img
-                        src={file.thumbnail}
-                        alt={file.name}
-                        className="w-full h-full object-cover rounded-md"
-                      />
-                    ) : (
-                      <Icon
-                        name={iconMap[file.type] || "insert_drive_file"}
-                        size={64}
-                      />
-                    )}
-                  </div>
-                  <div className="mt-8">
-                    <p className="text-sm text-center ">{file.name}</p>
-                  </div>
-                </div>
-              }
-              className="flex flex-col justify-start gap-2 p-4 w-48 h-64"
+      <div className="flex flex-col gap-4 h-full overflow-y-auto min-h-0">
+        <HomeCard />
+        <div
+          className={`gap-2 ${display === "list" ? " grid" : "flex flex-wrap"} h-auto min-h-0`}
+        >
+          {sortedFileList.map((file) =>
+            <File
+              file={file}
+              selectedFile={selectedFile}
+              sortBy={sortBy}
+              trailingText={trailingText}
+              iconMap={iconMap}
+              handleFileClick={handleFileClick}
+              display={display}
             />
-          ),
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

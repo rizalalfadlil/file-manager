@@ -743,17 +743,48 @@ body {
 }
 
 /* ==========================================================================
-   Expressive Floating Toolbar / Dock
+   Expressive Floating Toolbar
    ========================================================================== */
+.md-floating-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.md-floating-toolbar-group--vertical {
+  flex-direction: column;
+}
+
+.md-floating-toolbar-group.is-floating {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  translate: -50% 0;
+  z-index: 80;
+}
+
 .md-floating-toolbar {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  background-color: var(--md-sys-color-surface-container-high);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  gap: 4px;
+  padding: 6px;
   border-radius: var(--md-sys-shape-corner-full);
   box-shadow: var(--md-sys-elevation-3);
+}
+
+.md-floating-toolbar--vertical {
+  flex-direction: column;
+}
+
+.md-floating-toolbar--standard {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 65%, transparent);
+}
+
+.md-floating-toolbar--vibrant {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
 .md-floating-toolbar__item {
@@ -766,7 +797,7 @@ body {
   border: none;
   border-radius: var(--md-sys-shape-corner-full);
   background: transparent;
-  color: var(--md-sys-color-on-surface-variant);
+  color: inherit;
   font-family: var(--md-sys-typescale-font-brand);
   font-weight: 600;
   font-size: 0.875rem;
@@ -777,17 +808,33 @@ body {
     transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial);
 }
 
-.md-floating-toolbar__item:hover {
-  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+.md-floating-toolbar__item.is-icon-only {
+  width: 48px;
+  height: 48px;
+  padding: 0;
 }
 
-.md-floating-toolbar__item.is-active {
-  background-color: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
+.md-floating-toolbar__item:hover:not(:disabled) {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-.md-floating-toolbar__item:active {
-  transform: scale(0.94);
+.md-floating-toolbar--standard .md-floating-toolbar__item.is-active {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.md-floating-toolbar--vibrant .md-floating-toolbar__item.is-active {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.md-floating-toolbar__item:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.md-floating-toolbar__item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 /* ==========================================================================

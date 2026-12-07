@@ -1,11 +1,12 @@
-export const fileList: {
+export type FileItem = {
   id: string;
   name: string;
   type: string;
   size: number;
   modified: Date;
   thumbnail?: string;
-}[] = [
+}
+export const fileList: FileItem[] = [
     {
       id: "1",
       name: "Documents",
