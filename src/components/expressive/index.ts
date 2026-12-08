@@ -11,3 +11,4 @@ export * from "./Snackbar";
 export * from "./Tooltip";
 export * from "./Menu";
 export * from "./FloatingToolbar";
+export * from "./ScrollArea";

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "./Icon";
+import { ScrollArea } from "./ScrollArea";
 
 export interface MenuItem {
   id: string;
@@ -131,7 +132,8 @@ const MenuSurface: React.FC<MenuSurfaceProps> = ({
             damping: 28,
           }}
         >
-          {items.map((item) =>
+          <ScrollArea maxHeight={320}>
+            {items.map((item) =>
             item.divider ? (
               <div key={item.id} className="md-context-menu__divider" />
             ) : (
@@ -156,6 +158,7 @@ const MenuSurface: React.FC<MenuSurfaceProps> = ({
               </button>
             )
           )}
+          </ScrollArea>
         </motion.div>
       )}
     </AnimatePresence>,

@@ -47,7 +47,7 @@ export const Button: React.FC<ButtonProps> = ({
     >
       {icon && <Icon name={icon} size={iconSize} filled={iconFilled} />}
       {shape !== "icon" && children}
-      {shape !== "icon" && <span className="grow"></span>}
+      {shape !== "icon" && (trailingProp || trailingIcon) && <span className="grow"></span>}
       {trailingProp && shape !== "icon" && trailingProp}
       {trailingIcon && shape !== "icon" && <Icon name={trailingIcon} size={iconSize} filled={iconFilled} />}
     </button>

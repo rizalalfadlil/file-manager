@@ -1,81 +1,211 @@
-import React from 'react'
-import { Icon } from '../expressive'
+import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Icon } from "../expressive";
+import { fsApi, TreeNode } from "../../api/fs";
+import { useNavigation } from "../../api/navigation";
+import { ContextMenuTarget } from "../../api/menu";
 
-export default function DirectoryTree({ expandTree }: { expandTree: boolean;}) {
+type DirectoryTreeProps = {
+  expandTree: boolean;
+  onContextMenu: (target: ContextMenuTarget, x: number, y: number) => void;
+};
+
+function TreeBranchItem({
+  node,
+  currentPath,
+  onNavigate,
+  onContextMenu,
+  defaultIcon = "folder",
+}: {
+  node: TreeNode;
+  currentPath: string;
+  onNavigate: (path: string) => void;
+  onContextMenu: (target: ContextMenuTarget, x: number, y: number) => void;
+  defaultIcon?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [children, setChildren] = useState<TreeNode[] | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const isSelected = currentPath === node.path;
+
+  const toggleExpand = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !expanded;
+    setExpanded(next);
+    if (next && children === null && !loading) {
+      setLoading(true);
+      try {
+        const subs = await fsApi.listSubdirectories(node.path);
+        setChildren(subs);
+      } catch {
+        setChildren([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
   return (
-      <nav className="sidebar-tree overflow-y-auto" aria-label="Directory tree">
-          <div className="sidebar-tree__item">
-              <Icon name="computer" size={18} />
-              <span>This PC</span>
-              <Icon className="sidebar-tree__disclosure" name="keyboard_arrow_down" size={18} />
-          </div>
-          <div className="sidebar-tree__branch">
-              <div className="sidebar-tree__item">
-                  <Icon name="hard_disk" size={18} />
-                  <span>SSD (C:)</span>
-                  <Icon className="sidebar-tree__disclosure" name="keyboard_arrow_down" size={18} />
+    <div>
+      <div
+        className={`sidebar-tree__item ${isSelected ? "is-selected" : ""}`}
+        aria-current={isSelected ? "page" : undefined}
+        onClick={() => onNavigate(node.path)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onContextMenu(
+            {
+              name: node.name,
+              path: node.path,
+              isDirectory: true,
+              type: node.kind === "drive" ? "drive" : "folder",
+            },
+            event.clientX,
+            event.clientY,
+          );
+        }}
+      >
+        <Icon name={defaultIcon} size={18} filled={isSelected} />
+        <span className="truncate">{node.name}</span>
+        {node.has_children && (
+          <motion.span
+            className="sidebar-tree__disclosure inline-flex items-center"
+            onClick={toggleExpand}
+            role="button"
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${node.name}`}
+            aria-expanded={expanded}
+            animate={{ rotate: expanded ? 90 : 0 }}
+            transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+          >
+            <Icon name="chevron_right" size={18} />
+          </motion.span>
+        )}
+      </div>
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            className="sidebar-tree__branch"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+            style={{ overflow: "hidden" }}
+          >
+            {loading && (
+              <div className="sidebar-tree__item opacity-60">
+                <span className="text-xs">Loading...</span>
               </div>
-              <div className="sidebar-tree__branch">
-                  <div className="sidebar-tree__item">
-                      <Icon name="desktop_windows" size={18} />
-                      <span>Desktop</span>
-                  </div>
-                  <div className="sidebar-tree__item is-selected" aria-current="page">
-                      <Icon name="folder" size={18} filled />
-                      <span>Documents</span>
-                      <Icon
-                          className="sidebar-tree__disclosure"
-                          name={expandTree ? "keyboard_arrow_down" : "chevron_right"}
-                          size={18}
-                      />
-                  </div>
-                  {expandTree && (
-                      <div className="sidebar-tree__branch">
-                          <div className="sidebar-tree__item">
-                              <Icon name="folder" size={18} />
-                              <span>Invoices</span>
-                          </div>
-                          <div className="sidebar-tree__item">
-                              <Icon name="folder" size={18} />
-                              <span>Personal</span>
-                          </div>
-                      </div>
-                  )}
-                  <div className="sidebar-tree__item">
-                      <Icon name="download" size={18} />
-                      <span>Downloads</span>
-                  </div>
-                  <div className="sidebar-tree__item">
-                      <Icon name="folder" size={18} />
-                      <span>Projects</span>
-                      <Icon
-                          className="sidebar-tree__disclosure"
-                          name={expandTree ? "keyboard_arrow_down" : "chevron_right"}
-                          size={18}
-                      />
-                  </div>
-                  {expandTree && (
-                      <div className="sidebar-tree__branch">
-                          <div className="sidebar-tree__item">
-                              <Icon name="code" size={18} />
-                              <span>file-manager</span>
-                          </div>
-                          <div className="sidebar-tree__item">
-                              <Icon name="folder" size={18} />
-                              <span>Assets</span>
-                          </div>
-                      </div>
-                  )}
-                  <div className="sidebar-tree__item">
-                      <Icon name="image" size={18} />
-                      <span>Pictures</span>
-                  </div>
-              </div>
-              <div className="sidebar-tree__item">
-                  <Icon name="hard_disk" size={18} />
-                  <span>HDD (D:)</span>
-              </div>
-          </div>
-      </nav>
-  )
+            )}
+            {children?.map((child) => (
+              <TreeBranchItem
+                key={child.path}
+                node={child}
+                currentPath={currentPath}
+                onNavigate={onNavigate}
+                onContextMenu={onContextMenu}
+              />
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default function DirectoryTree({
+  expandTree,
+  onContextMenu,
+}: DirectoryTreeProps) {
+  const { currentPath, standardFolders, drives, navigateTo: onNavigate } =
+    useNavigation();
+  const [pcExpanded, setPcExpanded] = useState(true);
+
+  useEffect(() => {
+    if (expandTree) {
+      setPcExpanded(true);
+    }
+  }, [expandTree]);
+
+  const pinnedFolders: { label: string; path: string; icon: string }[] = [
+    { label: "Desktop", path: standardFolders?.desktop ?? "", icon: "desktop_windows" },
+    { label: "Documents", path: standardFolders?.documents ?? "", icon: "folder" },
+    { label: "Downloads", path: standardFolders?.downloads ?? "", icon: "download" },
+    { label: "Pictures", path: standardFolders?.pictures ?? "", icon: "image" },
+    { label: "Videos", path: standardFolders?.videos ?? "", icon: "video_file" },
+    { label: "Music", path: standardFolders?.music ?? "", icon: "audio_file" },
+  ].filter((f) => Boolean(f.path));
+
+  return (
+    <nav className="sidebar-tree" aria-label="Directory tree">
+      {pinnedFolders.length > 0 && (
+        <div className="mb-2">
+          {pinnedFolders.map((folder) => (
+            <TreeBranchItem
+              key={folder.path}
+              node={{
+                name: folder.label,
+                path: folder.path,
+                has_children: true,
+                kind: "folder",
+              }}
+              currentPath={currentPath}
+              onNavigate={onNavigate}
+              onContextMenu={onContextMenu}
+              defaultIcon={folder.icon}
+            />
+          ))}
+        </div>
+      )}
+
+      <div
+        className="sidebar-tree__item"
+        onClick={() => setPcExpanded((prev) => !prev)}
+        aria-expanded={pcExpanded}
+      >
+        <Icon name="computer" size={18} />
+        <span>This PC</span>
+        <motion.span
+          className="sidebar-tree__disclosure inline-flex items-center"
+          animate={{ rotate: pcExpanded ? 90 : 0 }}
+          transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+        >
+          <Icon name="chevron_right" size={18} />
+        </motion.span>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {pcExpanded && (
+          <motion.div
+            className="sidebar-tree__branch"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+            style={{ overflow: "hidden" }}
+          >
+            {drives.map((drive) => (
+              <TreeBranchItem
+                key={drive.mount_point}
+                node={{
+                  name:
+                    drive.name === drive.mount_point
+                      ? drive.mount_point
+                      : `${drive.name} (${drive.mount_point.replace(/[\\/]+$/, "")})`,
+                  path: drive.mount_point,
+                  has_children: true,
+                  kind: "drive",
+                }}
+                currentPath={currentPath}
+                onNavigate={onNavigate}
+                onContextMenu={onContextMenu}
+                defaultIcon="hard_disk"
+              />
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </nav>
+  );
 }

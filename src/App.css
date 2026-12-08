@@ -17,10 +17,30 @@
 .sidebar {
   gap: 16px;
   padding: 20px;
+  height: 100%;
+  min-height: 0;
 }
 .sidebar-section-heading {
   min-height: 40px;
   color: var(--md-sys-color-on-surface-variant);
+}
+.sidebar-tree-section {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+.sidebar-tree-scroll.md-scroll-area {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  height: 0;
+  min-height: 0;
+  max-height: 100%;
+}
+.sidebar-tree-scroll .md-scroll-viewport {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
 }
 .sidebar-tree {
   display: flex;

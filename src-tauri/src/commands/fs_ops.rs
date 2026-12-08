@@ -1,0 +1,240 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::commands::browse::entry_to_dto;
+use crate::models::FileItemDto;
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::create_dir_all(dst)
+        .map_err(|e| format!("Failed to create directory '{}': {e}", dst.display()))?;
+    let entries = fs::read_dir(src)
+        .map_err(|e| format!("Failed to read directory '{}': {e}", src.display()))?;
+
+    for entry in entries.flatten() {
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        let meta = entry
+            .metadata()
+            .map_err(|e| format!("Failed to read metadata '{}': {e}", src_path.display()))?;
+        if meta.is_dir() {
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            fs::copy(&src_path, &dst_path).map_err(|e| {
+                format!(
+                    "Failed to copy '{}' to '{}': {e}",
+                    src_path.display(),
+                    dst_path.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn unique_destination(dest_dir: &Path, file_name: &std::ffi::OsStr) -> PathBuf {
+    let candidate = dest_dir.join(file_name);
+    if !candidate.exists() {
+        return candidate;
+    }
+
+    let path = Path::new(file_name);
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file_name.to_string_lossy().into_owned());
+    let ext = path.extension().map(|e| e.to_string_lossy().into_owned());
+
+    for idx in 1..10_000 {
+        let new_name = match &ext {
+            Some(e) => format!("{stem} ({idx}).{e}"),
+            None => format!("{stem} ({idx})"),
+        };
+        let next = dest_dir.join(new_name);
+        if !next.exists() {
+            return next;
+        }
+    }
+    candidate
+}
+
+#[tauri::command]
+pub async fn create_file(path: String) -> Result<FileItemDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = PathBuf::from(&path);
+        if target.exists() {
+            return Err(format!("File already exists: {path}"));
+        }
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+            .map_err(|e| format!("Failed to create file '{path}': {e}"))?;
+        let meta = fs::metadata(&target)
+            .map_err(|e| format!("Failed to read created file metadata: {e}"))?;
+        Ok(entry_to_dto(&target, &meta))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn create_folder(path: String) -> Result<FileItemDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = PathBuf::from(&path);
+        if target.exists() {
+            return Err(format!("Folder already exists: {path}"));
+        }
+        fs::create_dir_all(&target)
+            .map_err(|e| format!("Failed to create folder '{path}': {e}"))?;
+        let meta = fs::metadata(&target)
+            .map_err(|e| format!("Failed to read created folder metadata: {e}"))?;
+        Ok(entry_to_dto(&target, &meta))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn rename_item(path: String, new_name: String) -> Result<FileItemDto, String> {
+    let trimmed = new_name.trim().to_string();
+    if trimmed.is_empty() || trimmed.contains(['/', '\\']) {
+        return Err("Invalid file or folder name".to_string());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let src = PathBuf::from(&path);
+        let parent = src
+            .parent()
+            .ok_or_else(|| "Cannot rename root path".to_string())?;
+        let dst = parent.join(&trimmed);
+        if dst.exists() {
+            return Err(format!("Target already exists: {}", dst.display()));
+        }
+        fs::rename(&src, &dst).map_err(|e| format!("Failed to rename '{path}': {e}"))?;
+        let meta = fs::metadata(&dst)
+            .map_err(|e| format!("Failed to read renamed item metadata: {e}"))?;
+        Ok(entry_to_dto(&dst, &meta))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn copy_items(
+    sources: Vec<String>,
+    destination_dir: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = PathBuf::from(&destination_dir);
+        if !dest.is_dir() {
+            return Err(format!(
+                "Destination is not a directory: {destination_dir}"
+            ));
+        }
+
+        let mut created = Vec::with_capacity(sources.len());
+        for src_str in sources {
+            let src = PathBuf::from(&src_str);
+            let file_name = src
+                .file_name()
+                .ok_or_else(|| format!("Invalid source path: {src_str}"))?;
+            let target = unique_destination(&dest, file_name);
+
+            if src.is_dir() {
+                if target.starts_with(&src) {
+                    return Err(format!(
+                        "Cannot copy folder '{src_str}' into itself"
+                    ));
+                }
+                copy_dir_recursive(&src, &target)?;
+            } else {
+                fs::copy(&src, &target).map_err(|e| {
+                    format!("Failed to copy '{src_str}' to '{}': {e}", target.display())
+                })?;
+            }
+            created.push(target.to_string_lossy().into_owned());
+        }
+
+        Ok(created)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn move_items(
+    sources: Vec<String>,
+    destination_dir: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = PathBuf::from(&destination_dir);
+        if !dest.is_dir() {
+            return Err(format!(
+                "Destination is not a directory: {destination_dir}"
+            ));
+        }
+
+        let mut moved = Vec::with_capacity(sources.len());
+        for src_str in sources {
+            let src = PathBuf::from(&src_str);
+            let file_name = src
+                .file_name()
+                .ok_or_else(|| format!("Invalid source path: {src_str}"))?;
+            let target = unique_destination(&dest, file_name);
+
+            if src.is_dir() && target.starts_with(&src) {
+                return Err(format!("Cannot move folder '{src_str}' into itself"));
+            }
+
+            if fs::rename(&src, &target).is_err() {
+                // Cross-device/filesystem fallback: copy then remove
+                if src.is_dir() {
+                    copy_dir_recursive(&src, &target)?;
+                    fs::remove_dir_all(&src)
+                        .map_err(|e| format!("Failed to remove source folder '{src_str}': {e}"))?;
+                } else {
+                    fs::copy(&src, &target).map_err(|e| {
+                        format!("Failed to copy '{src_str}' to '{}': {e}", target.display())
+                    })?;
+                    fs::remove_file(&src)
+                        .map_err(|e| format!("Failed to remove source file '{src_str}': {e}"))?;
+                }
+            }
+
+            moved.push(target.to_string_lossy().into_owned());
+        }
+
+        Ok(moved)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn delete_to_trash(paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path_refs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        trash::delete_all(&path_refs).map_err(|e| format!("Failed to move items to trash: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn delete_permanently(paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        for p in paths {
+            let target = PathBuf::from(&p);
+            if target.is_dir() {
+                fs::remove_dir_all(&target)
+                    .map_err(|e| format!("Failed to delete folder '{p}': {e}"))?;
+            } else if target.exists() {
+                fs::remove_file(&target)
+                    .map_err(|e| format!("Failed to delete file '{p}': {e}"))?;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}

@@ -22,6 +22,7 @@ import {
   Menu,
   MenuPlacement,
   ProgressSnackbar,
+  ScrollArea,
   ShapeContainer,
   Slider,
   Snackbar,
@@ -1081,6 +1082,75 @@ function Showcase({close} : {close?: () => void}) {
             Buka Context Menu
           </Button>
         </div>
+      </section>
+
+      {/* 10. Scrollable Area & Overscroll Stretch */}
+      <section className="showcase-section">
+        <div className="showcase-section__header">
+          <h2 className="md-headline-small" style={{ margin: 0 }}>
+            10. Scrollable Area &amp; Overscroll Stretch
+          </h2>
+          <span
+            className="md-body-medium"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
+            Scroll hingga mentok atas/bawah untuk melihat efek elemen memanjang &amp; memantul
+          </span>
+        </div>
+
+        <ScrollArea
+          maxHeight={280}
+          alwaysShowScrollbar
+          style={{
+            backgroundColor: "var(--md-sys-color-surface-container)",
+            border: "1px solid var(--md-sys-color-outline-variant)",
+          }}
+        >
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            {Array.from({ length: 14 }, (_, idx) => {
+              const shape = EXPRESSIVE_SHAPES[idx % EXPRESSIVE_SHAPES.length];
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 14,
+                    padding: "12px 16px",
+                    borderRadius: "var(--md-sys-shape-corner-large)",
+                    backgroundColor: "var(--md-sys-color-surface-container-low)",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <ShapeContainer
+                      shape={shape.name}
+                      size={40}
+                      bg="var(--md-sys-color-primary-container)"
+                      color="var(--md-sys-color-on-primary-container)"
+                    >
+                      <Icon name={SHAPE_ICONS[shape.name]} size={20} filled />
+                    </ShapeContainer>
+                    <div>
+                      <div className="md-title-small">
+                        Item Expressive #{idx + 1} — {shape.label}
+                      </div>
+                      <div
+                        className="md-body-small"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                      >
+                        Scroll terus saat di ujung untuk merasakan stretch spring
+                      </div>
+                    </div>
+                  </div>
+                  <Badge tone={idx % 2 === 0 ? "primary" : "tertiary"}>
+                    #{idx + 1}
+                  </Badge>
+                </div>
+              );
+            })}
+          </div>
+        </ScrollArea>
       </section>
 
       {/* Floating Portals */}

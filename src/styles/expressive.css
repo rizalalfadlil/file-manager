@@ -1233,3 +1233,65 @@ body {
   margin: 4px 8px;
   background-color: var(--md-sys-color-outline-variant);
 }
+
+/* ==========================================================================
+   ScrollArea (Animated Pill Scrollbar + Boundary Overscroll Stretch)
+   ========================================================================== */
+.md-scroll-area {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.md-scroll-viewport {
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.md-scroll-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.md-scroll-content {
+  width: 100%;
+  will-change: transform;
+}
+
+.md-scroll-track {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: 5px;
+  width: 10px;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.md-scroll-track.is-visible {
+  opacity: 1;
+}
+
+.md-scroll-thumb {
+  pointer-events: auto;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent);
+  cursor: grab;
+  transition: background-color 160ms ease;
+}
+
+.md-scroll-thumb:hover,
+.md-scroll-area.is-dragging .md-scroll-thumb {
+  background-color: var(--md-sys-color-primary);
+}
+
+.md-scroll-area.is-dragging .md-scroll-thumb {
+  cursor: grabbing;
+}

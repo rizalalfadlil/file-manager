@@ -1,0 +1,138 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import {
+  BreadcrumbItem,
+  DriveInfo,
+  FileItem,
+  fsApi,
+  StandardFolders,
+} from "./fs";
+
+export type NavigationContextValue = {
+  currentPath: string;
+  standardFolders: StandardFolders | null;
+  drives: DriveInfo[];
+  breadcrumbs: BreadcrumbItem[];
+  setBreadcrumbs: (breadcrumbs: BreadcrumbItem[]) => void;
+  refreshKey: number;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  canGoUp: boolean;
+  navigateTo: (targetPath: string) => void;
+  goBack: () => void;
+  goForward: () => void;
+  goUp: () => void;
+  refresh: () => void;
+  openItem: (item: FileItem) => Promise<void>;
+};
+
+const NavigationContext = createContext<NavigationContextValue | null>(null);
+
+export function NavigationProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [standardFolders, setStandardFolders] =
+    useState<StandardFolders | null>(null);
+  const [drives, setDrives] = useState<DriveInfo[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number>(-1);
+  const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const currentPath = history[historyIndex] ?? "";
+
+  useEffect(() => {
+    Promise.all([fsApi.getStandardFolders(), fsApi.listDrives()]).then(
+      ([folders, driveList]) => {
+        setStandardFolders(folders);
+        setDrives(driveList);
+        const initial = folders.home ?? driveList[0]?.mount_point ?? "";
+        if (initial) {
+          setHistory([initial]);
+          setHistoryIndex(0);
+        }
+      },
+    );
+  }, []);
+
+  const navigateTo = useCallback(
+    (targetPath: string) => {
+      if (!targetPath || targetPath === currentPath) return;
+      setHistory((prev) => {
+        const next = prev.slice(0, historyIndex + 1);
+        next.push(targetPath);
+        setHistoryIndex(next.length - 1);
+        return next;
+      });
+    },
+    [currentPath, historyIndex],
+  );
+
+  const canGoBack = historyIndex > 0;
+  const canGoForward = historyIndex >= 0 && historyIndex < history.length - 1;
+  const canGoUp = breadcrumbs.length > 1;
+
+  const goBack = useCallback(() => {
+    setHistoryIndex((i) => (i > 0 ? i - 1 : i));
+  }, []);
+
+  const goForward = useCallback(() => {
+    setHistoryIndex((i) => (i >= 0 && i < history.length - 1 ? i + 1 : i));
+  }, [history.length]);
+
+  const goUp = useCallback(() => {
+    if (breadcrumbs.length > 1) {
+      navigateTo(breadcrumbs[breadcrumbs.length - 2].path);
+    }
+  }, [breadcrumbs, navigateTo]);
+
+  const refresh = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+  }, []);
+
+  const openItem = useCallback(
+    async (item: FileItem) => {
+      if (item.is_dir) {
+        navigateTo(item.path);
+      } else {
+        await fsApi.openItem(item.path);
+      }
+    },
+    [navigateTo],
+  );
+
+  const value: NavigationContextValue = {
+    currentPath,
+    standardFolders,
+    drives,
+    breadcrumbs,
+    setBreadcrumbs,
+    refreshKey,
+    canGoBack,
+    canGoForward,
+    canGoUp,
+    navigateTo,
+    goBack,
+    goForward,
+    goUp,
+    refresh,
+    openItem,
+  };
+
+  return React.createElement(NavigationContext.Provider, { value }, children);
+}
+
+export function useNavigation(): NavigationContextValue {
+  const ctx = useContext(NavigationContext);
+  if (!ctx) {
+    throw new Error("useNavigation must be used within a NavigationProvider");
+  }
+  return ctx;
+}

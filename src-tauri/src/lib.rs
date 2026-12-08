@@ -1,14 +1,33 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+mod commands;
+mod models;
+mod platform;
+
+use commands::{browse, fs_ops};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .invoke_handler(tauri::generate_handler![
+            // Browse, metadata, thumbnail & navigation commands
+            browse::get_standard_folders,
+            browse::list_drives,
+            browse::list_directory,
+            browse::list_subdirectories,
+            browse::get_item_properties,
+            browse::get_thumbnail,
+            browse::open_item,
+            browse::open_terminal,
+            browse::search_directory,
+            // File operation commands (API ready)
+            fs_ops::create_file,
+            fs_ops::create_folder,
+            fs_ops::rename_item,
+            fs_ops::copy_items,
+            fs_ops::move_items,
+            fs_ops::delete_to_trash,
+            fs_ops::delete_permanently,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
