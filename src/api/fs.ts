@@ -12,6 +12,11 @@ export type FileItem = {
   extension: string | null;
 };
 
+export type ClipboardState = {
+  items: Pick<FileItem, "path" | "name" | "is_dir">[];
+  operation: "copy" | "cut";
+};
+
 export type BreadcrumbItem = {
   name: string;
   path: string;
@@ -126,7 +131,10 @@ export const fsApi = {
     invoke<string[]>("move_items", { sources, destinationDir }),
 
   deleteToTrash: (paths: string[]) =>
-    invoke<void>("delete_to_trash", { paths }),
+    invoke<string[]>("delete_to_trash", { paths }),
+
+  restoreFromTrash: (ids: string[]) =>
+    invoke<void>("restore_from_trash", { ids }),
 
   deletePermanently: (paths: string[]) =>
     invoke<void>("delete_permanently", { paths }),

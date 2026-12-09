@@ -1,16 +1,15 @@
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Card,
   CardBody,
   ShapeContainer,
   Icon,
-  ProgressSnackbar,
   CircularProgress,
   LinearProgress,
   ScrollArea,
 } from "../expressive";
-import { FileItem, formatBytes } from "../../api/fs";
+import { ClipboardState, FileItem, formatBytes } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
 import DirectoryTree from "./DirectoryTree";
 import NavigationArrow from "./NavigationArrow";
@@ -19,7 +18,12 @@ import { ContextMenuTarget } from "../../api/menu";
 type SidebarProps = {
   openSettings?: () => void;
   state: string;
-  setClipboard: React.Dispatch<React.SetStateAction<FileItem[]>>;
+  clipboard: ClipboardState | null;
+  selectedItems: FileItem[];
+  onCutSelected: () => void;
+  onCopySelected: () => void;
+  onDeleteSelected: () => void;
+  onPaste: () => void;
   onOpenSelected?: () => void;
   onContextMenu: (target: ContextMenuTarget, x: number, y: number) => void;
 };
@@ -27,40 +31,28 @@ type SidebarProps = {
 export default function Sidebar({
   openSettings,
   state,
-  setClipboard,
+  clipboard,
+  selectedItems,
+  onCutSelected,
+  onCopySelected,
+  onDeleteSelected,
+  onPaste,
   onOpenSelected,
   onContextMenu,
 }: SidebarProps) {
-  const { standardFolders, drives, navigateTo: onNavigate } = useNavigation();
+  const {
+    standardFolders,
+    drives,
+    currentPath,
+    navigateTo: onNavigate,
+  } = useNavigation();
   const [expandTree, setExpandTree] = useState(false);
-  const [progressSnack, setProgressSnack] = useState<{
-    open: boolean;
-    progress?: number;
-  }>({ open: false, progress: 0 });
-
-  const pasteItems = () => {
-    setClipboard([]);
-    setProgressSnack({ open: true, progress: 0 });
-  };
-
-  useEffect(() => {
-    if (!progressSnack.open || progressSnack.progress === undefined) return;
-    if (progressSnack.progress >= 100) return;
-    const timer = window.setInterval(() => {
-      setProgressSnack((prev) => {
-        if (!prev.open || prev.progress === undefined) return prev;
-        const next = Math.min(100, prev.progress + 4);
-        return { ...prev, progress: next };
-      });
-    }, 180);
-    return () => window.clearInterval(timer);
-  }, [progressSnack.open, progressSnack.progress]);
 
   const buttonMap: Record<
     string,
     { icon: string; label: string; action?: () => void }
   > = {
-    idle: { icon: "add", label: "New File" },
+    idle: { icon: "add", label: "New Folder" },
     Single_Folder: {
       icon: "folder_open",
       label: "Open Folder",
@@ -71,54 +63,54 @@ export default function Sidebar({
       label: "Open File",
       action: onOpenSelected,
     },
-    Multiple_Folder: { icon: "content_cut", label: "Move Folders" },
-    Multiple_File: { icon: "add", label: "New File" },
-    Mixed: { icon: "content_cut", label: "Move Items" },
+    Multiple_Folder: {
+      icon: "content_cut",
+      label: "Cut Folders",
+      action: onCutSelected,
+    },
+    Multiple_File: {
+      icon: "content_copy",
+      label: "Copy Files",
+      action: onCopySelected,
+    },
+    Mixed: {
+      icon: "content_cut",
+      label: "Cut Items",
+      action: onCutSelected,
+    },
     Clipboard: {
       icon: "content_paste",
       label: "Paste Here",
-      action: () => pasteItems(),
+      action: onPaste,
     },
     Clipboard_Folder: {
       icon: "content_paste",
       label: "Paste Into Folder",
-      action: () => pasteItems(),
+      action: onPaste,
     },
   };
 
   const currentButton = buttonMap[state] ?? buttonMap.idle;
-  const primaryDrive = drives[0];
-  const secondaryDrives = drives.slice(1);
+  const activeDrive = currentPath
+    ? drives
+        .filter((drive) => {
+          const mountPoint = drive.mount_point.replace(/[\\/]+$/, "");
+          const path = currentPath.replace(/[\\/]+$/, "");
+          return (
+            path === mountPoint ||
+            path.startsWith(`${mountPoint}/`) ||
+            path.startsWith(`${mountPoint}\\`)
+          );
+        })
+        .sort((a, b) => b.mount_point.length - a.mount_point.length)[0]
+    : undefined;
+  const primaryDrive = activeDrive ?? drives[0];
+  const secondaryDrives = drives.filter(
+    (drive) => drive.mount_point !== primaryDrive?.mount_point,
+  );
 
   return (
     <aside className="section sidebar w-72">
-      <ProgressSnackbar
-        open={progressSnack.open}
-        progress={progressSnack.progress}
-        icon="cloud_upload"
-        message={
-          progressSnack.progress === undefined
-            ? "Menyinkronkan folder..."
-            : progressSnack.progress >= 100
-              ? "Unggahan selesai!"
-              : "Mengunggah aset proyek..."
-        }
-        subMessage={
-          progressSnack.progress === undefined
-            ? "Menunggu respons server"
-            : progressSnack.progress >= 100
-              ? "Semua file tersimpan"
-              : "3 dari 5 file"
-        }
-        actionLabel={
-          progressSnack.progress !== undefined && progressSnack.progress >= 100
-            ? "Tutup"
-            : "Batal"
-        }
-        onAction={() => setProgressSnack({ open: false, progress: 0 })}
-        onClose={() => setProgressSnack({ open: false, progress: 0 })}
-      />
-      
       <Button
         icon={currentButton.icon}
         shape="square"

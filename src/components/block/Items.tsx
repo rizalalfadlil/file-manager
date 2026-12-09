@@ -22,15 +22,28 @@ import { ContextMenuTarget } from "../../api/menu";
 
 type ItemsProps = {
   setFile: React.Dispatch<React.SetStateAction<FileItem[]>>;
-  setClipboard: React.Dispatch<React.SetStateAction<FileItem[]>>;
-  onContextMenu: (target: ContextMenuTarget, x: number, y: number) => void;
+  onContextMenu: (
+    targets: ContextMenuTarget[],
+    pasteDestination: string,
+    x: number,
+    y: number,
+  ) => void;
+  clipboardAvailable: boolean;
+  onCopy: (targets: ContextMenuTarget[]) => void;
+  onCut: (targets: ContextMenuTarget[]) => void;
+  onPaste: (destination?: string) => void;
+  onDelete: (targets: ContextMenuTarget[]) => void;
   showSnackbar: (message: string, icon?: string) => void;
 };
 
 export default function Items({
   setFile,
-  setClipboard,
   onContextMenu,
+  clipboardAvailable,
+  onCopy,
+  onCut,
+  onPaste,
+  onDelete,
   showSnackbar,
 }: ItemsProps) {
   const {
@@ -177,21 +190,28 @@ export default function Items({
       event.preventDefault();
       const item = items.find((file) => file.id === fileId);
       if (item) {
+        const selectedItems = selectedFile.includes(fileId)
+          ? items.filter((file) => selectedFile.includes(file.id))
+          : [item];
+        setSelectedFile(selectedItems.map((file) => file.id));
         onContextMenu(
-          {
-            name: item.name,
-            path: item.path,
-            isDirectory: item.is_dir,
-            type: item.type,
-            size: item.size,
-            modified: item.modified,
-          },
+          selectedItems.map(toContextTarget),
+          currentPath,
           event.clientX,
           event.clientY,
         );
       }
     }
   };
+
+  const toContextTarget = (item: FileItem): ContextMenuTarget => ({
+    name: item.name,
+    path: item.path,
+    kind: item.is_dir ? "folder" : "file",
+    type: item.type,
+    size: item.size,
+    modified: item.modified,
+  });
 
   const invertSelection = () => {
     setSelectedFile((prev) => {
@@ -227,20 +247,6 @@ export default function Items({
     }
     return 0;
   });
-
-  const fileAction = (action: string) => {
-    if (action === "copy") {
-      const itemsToCopy = items.filter((f) => selectedFile.includes(f.id));
-      setClipboard(itemsToCopy);
-      showSnackbar("Item Copied", "content_copy");
-      setSelectedFile([]);
-    } else if (action === "move") {
-      const itemsToMove = items.filter((f) => selectedFile.includes(f.id));
-      setClipboard(itemsToMove);
-      showSnackbar("Item Moved", "content_cut");
-      setSelectedFile([]);
-    }
-  };
 
   const trailingText = (
     value: string | number | null | undefined,
@@ -301,7 +307,7 @@ export default function Items({
         }))}
       />
       <FloatingToolbar
-        visible={showBottomToolbar}
+        visible={showBottomToolbar || clipboardAvailable}
         floating
         variant="vibrant"
         items={[
@@ -309,24 +315,54 @@ export default function Items({
             id: "open",
             icon: "open_in_new",
             ariaLabel: "Open",
+            disabled: selectedFile.length !== 1,
             onClick: () => {
               if (selectedItem) {
                 openTargetItem(selectedItem);
               }
-              setSelectedFile([]);
             },
           },
           {
             id: "copy",
             icon: "content_copy",
             ariaLabel: "Copy",
-            onClick: () => fileAction("copy"),
+            disabled: selectedFile.length === 0,
+            onClick: () =>
+              onCopy(items.filter((item) => selectedFile.includes(item.id)).map(toContextTarget)),
           },
           {
-            id: "move",
+            id: "cut",
             icon: "content_cut",
-            ariaLabel: "Move",
-            onClick: () => fileAction("move"),
+            ariaLabel: "Cut",
+            disabled: selectedFile.length === 0,
+            onClick: () =>
+              onCut(items.filter((item) => selectedFile.includes(item.id)).map(toContextTarget)),
+          },
+          ...(clipboardAvailable
+            ? [
+                {
+                  id: "paste",
+                  icon: "content_paste",
+                  ariaLabel:
+                    selectedFile.length === 1 && selectedItem?.is_dir
+                      ? "Paste Into Folder"
+                      : "Paste Here",
+                  onClick: () =>
+                    onPaste(
+                      selectedFile.length === 1 && selectedItem?.is_dir
+                        ? selectedItem.path
+                        : currentPath,
+                    ),
+                },
+              ]
+            : []),
+          {
+            id: "delete",
+            icon: "delete",
+            ariaLabel: "Delete",
+            disabled: selectedFile.length === 0,
+            onClick: () =>
+              onDelete(items.filter((item) => selectedFile.includes(item.id)).map(toContextTarget)),
           },
         ]}
       />
@@ -395,7 +431,14 @@ export default function Items({
       <hr
         style={{ borderColor: "var(--md-sys-color-surface-container-high)" }}
       />
-      <ScrollArea className="flex flex-col gap-4 h-full overflow-y-auto min-h-0" onClick={() => setSelectedFile([])}>
+      <ScrollArea
+        className="flex flex-col gap-4 h-full overflow-y-auto min-h-0"
+        onClick={() => setSelectedFile([])}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onContextMenu([], currentPath, event.clientX, event.clientY);
+        }}
+      >
         {loading && <LinearProgress />}
         {errorMsg && (
           <div className="p-4 text-sm opacity-80">{errorMsg}</div>

@@ -59,7 +59,7 @@ function TreeBranchItem({
             {
               name: node.name,
               path: node.path,
-              isDirectory: true,
+              kind: node.kind === "drive" ? "drive" : "folder",
               type: node.kind === "drive" ? "drive" : "folder",
             },
             event.clientX,

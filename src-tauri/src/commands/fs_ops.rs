@@ -211,10 +211,104 @@ pub async fn move_items(
 }
 
 #[tauri::command]
-pub async fn delete_to_trash(paths: Vec<String>) -> Result<(), String> {
+pub async fn delete_to_trash(paths: Vec<String>) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path_refs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-        trash::delete_all(&path_refs).map_err(|e| format!("Failed to move items to trash: {e}"))
+        #[cfg(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android")
+            )
+        ))]
+        {
+            let before: std::collections::HashSet<_> = trash::os_limited::list()
+                .map_err(|e| format!("Failed to inspect trash before deletion: {e}"))?
+                .into_iter()
+                .map(|item| item.id)
+                .collect();
+            trash::delete_all(&path_refs)
+                .map_err(|e| format!("Failed to move items to trash: {e}"))?;
+            let deleted: Vec<_> = trash::os_limited::list()
+                .map_err(|e| format!("Failed to inspect trash after deletion: {e}"))?
+                .into_iter()
+                .filter(|item| {
+                    !before.contains(&item.id)
+                        && paths.iter().any(|path| {
+                            let requested = PathBuf::from(path);
+                            let original = item.original_path();
+                            requested == original
+                                || requested
+                                    .canonicalize()
+                                    .map(|canonical| canonical == original)
+                                    .unwrap_or(false)
+                        })
+                })
+                .map(|item| item.id.to_string_lossy().into_owned())
+                .collect();
+            Ok(deleted)
+        }
+        #[cfg(not(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android")
+            )
+        )))]
+        {
+            trash::delete_all(&path_refs)
+                .map_err(|e| format!("Failed to move items to trash: {e}"))?;
+            Ok(Vec::new())
+        }
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn restore_from_trash(ids: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android"),
+
+            )
+        ))]
+        {
+            let id_set: std::collections::HashSet<_> = ids.into_iter().collect();
+            let items: Vec<_> = trash::os_limited::list()
+                .map_err(|e| format!("Failed to inspect trash: {e}"))?
+                .into_iter()
+                .filter(|item| id_set.contains(&item.id.to_string_lossy().into_owned()))
+                .collect();
+            if items.len() != id_set.len() {
+                return Err("Some deleted items are no longer available in trash".to_string());
+            }
+            trash::os_limited::restore_all(items)
+                .map_err(|e| format!("Failed to restore items: {e}"))
+        }
+        #[cfg(not(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android"),
+
+            )
+        )))]
+        {
+            let _ = ids;
+            Err("Restoring items from trash is not supported on this platform".to_string())
+        }
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?

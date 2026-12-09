@@ -26,6 +26,7 @@ pub fn run() {
             fs_ops::copy_items,
             fs_ops::move_items,
             fs_ops::delete_to_trash,
+            fs_ops::restore_from_trash,
             fs_ops::delete_permanently,
         ])
         .run(tauri::generate_context!())

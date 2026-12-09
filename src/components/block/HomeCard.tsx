@@ -13,7 +13,7 @@ export default function HomeCard() {
   if (shortcuts.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-3 gap-4">
+    <div className="grid grid-cols-3 gap-4 my-4">
       {shortcuts.map((item) => (
         <Card
           key={item.path}
