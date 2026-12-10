@@ -61,12 +61,14 @@ export interface SplitButtonProps {
   size?: ButtonSize;
   onPrimaryClick?: () => void;
   onMenuClick?: () => void;
+  menuIcon?: string;
 }
 
 export const SplitButton: React.FC<SplitButtonProps> = ({
   label,
   icon,
   variant = "filled",
+  menuIcon = "keyboard_arrow_down",
   size = "md",
   onPrimaryClick,
   onMenuClick,
@@ -79,7 +81,7 @@ export const SplitButton: React.FC<SplitButtonProps> = ({
       <Button
         variant={variant}
         size={size}
-        icon="keyboard_arrow_down"
+        icon={menuIcon}
         aria-label="More options"
         onClick={onMenuClick}
       />

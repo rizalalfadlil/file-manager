@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AnchorRect,
   Button,
@@ -8,6 +9,7 @@ import {
   Menu,
   MenuPlacement,
   ScrollArea,
+  SplitButton,
 } from "../expressive";
 import {
   FileItem,
@@ -62,12 +64,14 @@ export default function Items({
   const [folderName, setFolderName] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [descending, setDescending] = useState(false);
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>(
     {},
   );
   const thumbRequestedRef = useRef<Set<string>>(new Set());
 
   const [selectedFile, setSelectedFile] = useState<string[]>([]);
+  const selectionAnchorRef = useRef<string | null>(null);
   const [anchoredMenu, setAnchoredMenu] = useState<{
     open: boolean;
     rect: AnchorRect | null;
@@ -162,6 +166,8 @@ export default function Items({
     };
   }, [display, items]);
 
+
+
   const openTargetItem = (item: FileItem) => {
     openItem(item).catch((err) => {
       showSnackbar(`Gagal membuka file: ${err}`, "error");
@@ -174,7 +180,22 @@ export default function Items({
     isContextMenu?: boolean,
   ) => {
     event.stopPropagation();
-    if (selectMode || event.ctrlKey) {
+    if (event.shiftKey) {
+      const anchorId = selectionAnchorRef.current ?? selectedFile[0] ?? fileId;
+      const anchorIndex = sortedFileList.findIndex((file) => file.id === anchorId);
+      const targetIndex = sortedFileList.findIndex((file) => file.id === fileId);
+      if (anchorIndex >= 0 && targetIndex >= 0) {
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        setSelectedFile(
+          sortedFileList.slice(start, end + 1).map((file) => file.id),
+        );
+      } else {
+        setSelectedFile([fileId]);
+        selectionAnchorRef.current = fileId;
+      }
+      setSelectMode(true)
+    } else if (selectMode || event.ctrlKey) {
       if (event.ctrlKey) setSelectMode(true);
       setSelectedFile((prev) =>
         prev.includes(fileId)
@@ -183,8 +204,10 @@ export default function Items({
             : prev
           : [...prev, fileId],
       );
+      selectionAnchorRef.current = fileId;
     } else {
       setSelectedFile([fileId]);
+      selectionAnchorRef.current = fileId;
     }
     if (isContextMenu) {
       event.preventDefault();
@@ -238,12 +261,22 @@ export default function Items({
   });
 
   const sortedFileList = [...filteredFileList].sort((a, b) => {
-    if (sortBy === "name") {
-      return a.name.localeCompare(b.name);
-    } else if (sortBy === "size") {
-      return a.size - b.size;
-    } else if (sortBy === "modified") {
-      return (a.modified ?? 0) - (b.modified ?? 0);
+    if (descending) {
+      if (sortBy === "name") {
+        return b.name.localeCompare(a.name);
+      } else if (sortBy === "size") {
+        return b.size - a.size;
+      } else if (sortBy === "modified") {
+        return (b.modified ?? 0) - (a.modified ?? 0);
+      }
+    } else {
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name);
+      } else if (sortBy === "size") {
+        return a.size - b.size;
+      } else if (sortBy === "modified") {
+        return (a.modified ?? 0) - (b.modified ?? 0);
+      }
     }
     return 0;
   });
@@ -291,7 +324,10 @@ export default function Items({
     Boolean(standardFolders?.home) && currentPath === standardFolders?.home;
 
   return (
-    <div className="flex flex-col gap-4 h-full min-h-0">
+    <div
+      className="items-view flex flex-col gap-4 h-full min-h-0"
+      onClick={() => setSelectedFile([])}
+    >
       <Menu
         open={anchoredMenu.open}
         anchorRect={anchoredMenu.rect}
@@ -340,21 +376,21 @@ export default function Items({
           },
           ...(clipboardAvailable
             ? [
-                {
-                  id: "paste",
-                  icon: "content_paste",
-                  ariaLabel:
+              {
+                id: "paste",
+                icon: "content_paste",
+                ariaLabel:
+                  selectedFile.length === 1 && selectedItem?.is_dir
+                    ? "Paste Into Folder"
+                    : "Paste Here",
+                onClick: () =>
+                  onPaste(
                     selectedFile.length === 1 && selectedItem?.is_dir
-                      ? "Paste Into Folder"
-                      : "Paste Here",
-                  onClick: () =>
-                    onPaste(
-                      selectedFile.length === 1 && selectedItem?.is_dir
-                        ? selectedItem.path
-                        : currentPath,
-                    ),
-                },
-              ]
+                      ? selectedItem.path
+                      : currentPath,
+                  ),
+              },
+            ]
             : []),
           {
             id: "delete",
@@ -367,16 +403,19 @@ export default function Items({
         ]}
       />
       <NavigationBreadcrumb />
-      <div className="flex items-center justify-between">
-        <h3 className="md-title-large">{folderName || "Home"}</h3>
-        <div className="flex gap-2 items-center">
-          <Button
+      <div className="items-toolbar-row grid sm:flex items-center justify-between">
+        <h3 className="items-folder-title md-title-large">{folderName || "Home"}</h3>
+        <div className="items-view-controls flex gap-2 items-center">
+          <SplitButton
             icon="sort"
+            size="sm"
             variant={sortBy ? "filled" : "tonal"}
-            onClick={cycleSortOptions}
+            onPrimaryClick={cycleSortOptions} label={sortBy ?? "sort"}
+            menuIcon={descending ? "arrow_downward" : "arrow_upward"}
+            onMenuClick={() => { setDescending(!descending); !sortBy && cycleSortOptions()}}
           >
-            {sortBy ? sortBy : "Sort"}
-          </Button>
+
+          </SplitButton>
           <Button
             icon="filter_alt"
             variant={filterBy ? "filled" : "tonal"}
@@ -391,83 +430,146 @@ export default function Items({
           />
         </div>
       </div>
-      {selectMode && (
-        <div
-          className="px-8 py-4 flex items-center gap-4"
-          style={{
-            color: "var(--md-sys-color-on-surface-variant)",
-            backgroundColor: "var(--md-sys-color-surface-variant)",
-            borderRadius: "var(--md-sys-shape-corner-large)",
-          }}
-        >
-          <Button
-            icon="close"
-            variant="text"
-            shape="icon"
-            onClick={() => {
-              setSelectMode(false);
-              setSelectedFile([]);
+      <AnimatePresence initial={false}>
+        {selectMode && (
+          <motion.div
+            key="selection-toolbar"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="items-selection-toolbar px-8 py-4 flex items-center gap-4"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              color: "var(--md-sys-color-on-surface-variant)",
+              backgroundColor: "var(--md-sys-color-surface-variant)",
+              borderRadius: "var(--md-sys-shape-corner-large)",
             }}
-          />
-          <span>{selectedFile.length} file selected</span>
-          <span className="grow" />
-          <Button
-            variant="outlined"
-            onClick={() =>
-              selectedFile.length < items.length
-                ? setSelectedFile(items.map((f) => f.id))
-                : setSelectedFile([])
-            }
           >
-            {selectedFile.length === items.length
-              ? "Deselect All"
-              : "Select All"}
-          </Button>
-          <Button variant="outlined" onClick={invertSelection}>
-            Invert Selection
-          </Button>
-        </div>
-      )}
+            <Button
+              icon="close"
+              shape="icon"
+              variant="text"
+              onClick={() => {
+                setSelectMode(false);
+                setSelectedFile([]);
+              }}
+            />
+            <span>{selectedFile.length} file selected</span>
+            <span className="grow" />
+            <Button
+              onClick={() =>
+                selectedFile.length < items.length
+                  ? setSelectedFile(items.map((f) => f.id))
+                  : setSelectedFile([])
+              }
+            >
+              {selectedFile.length === items.length
+                ? "Deselect All"
+                : "Select All"}
+            </Button>
+            <Button onClick={invertSelection}>Invert Selection</Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <hr
         style={{ borderColor: "var(--md-sys-color-surface-container-high)" }}
       />
       <ScrollArea
-        className="flex flex-col gap-4 h-full overflow-y-auto min-h-0"
-        onClick={() => setSelectedFile([])}
+        className="items-scroll flex flex-col gap-4 h-full overflow-x-visible min-h-0"
+
         onContextMenu={(event) => {
           event.preventDefault();
           onContextMenu([], currentPath, event.clientX, event.clientY);
         }}
       >
-        {loading && <LinearProgress />}
-        {errorMsg && (
-          <div className="p-4 text-sm opacity-80">{errorMsg}</div>
-        )}
-        {isHomeFolder && <HomeCard />}
-        {!loading && !errorMsg && sortedFileList.length === 0 ? (
-          <div className="flex items-center justify-center py-12 opacity-60 text-sm">
-            Folder is empty
-          </div>
-        ) : (
-          <div
-            className={`gap-2 ${display === "list" ? "grid" : "flex flex-wrap"} h-auto min-h-0`}
-          >
-            {sortedFileList.map((file) => (
-              <File
-                key={file.id}
-                file={file}
-                thumbnail={thumbnails[file.path]}
-                selectedFile={selectedFile}
-                sortBy={sortBy}
-                trailingText={trailingText}
-                iconMap={iconMap}
-                handleFileClick={handleFileClick}
-                handleFileDoubleClick={openTargetItem}
-                display={display}
-              />
-            ))}
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {loading && (
+            <motion.div
+              key="directory-loading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+            >
+              <LinearProgress />
+            </motion.div>
+          )}
+          {errorMsg && (
+            <motion.div
+              key="directory-error"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="p-4 text-sm opacity-80"
+            >
+              {errorMsg}
+            </motion.div>
+          )}
+          {isHomeFolder && (
+            <motion.div
+              key="home-card"
+              layout
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+            >
+              <HomeCard />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence initial={false} mode="wait">
+          {!loading && !errorMsg && sortedFileList.length === 0 ? (
+            <motion.div
+              key="empty-directory"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="flex items-center justify-center py-12 opacity-60 text-sm"
+            >
+              Folder is empty
+            </motion.div>
+          ) : (
+            <motion.div
+              key="directory-items"
+              layout
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className={`gap-2 grid h-auto min-h-0 p-4 ${display === "grid" ? "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6" : ""}`}
+            >
+              <AnimatePresence initial={false}>
+                {sortedFileList.map((file) => (
+                  <motion.div
+                    key={file.path}
+                    layout
+                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    className="items-file-entry"
+                  >
+                    <File
+                      file={file}
+                      thumbnail={thumbnails[file.path]}
+                      selectedFile={selectedFile}
+                      sortBy={sortBy}
+                      trailingText={trailingText}
+                      iconMap={iconMap}
+                      handleFileClick={handleFileClick}
+                      handleFileDoubleClick={openTargetItem}
+                      display={display}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </ScrollArea>
     </div>
   );

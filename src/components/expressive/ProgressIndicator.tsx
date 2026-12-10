@@ -57,23 +57,49 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
 
   const baseAmplitude = 3.6;
   const targetAmplitude =
-    variant !== "wavy"
+    variant !== "wavy" || (isDeterminate && clamped === 100)
       ? 0
-      : isDeterminate
-        ? clamped <= 0 || clamped >= 100
-          ? 0
-          : clamped > 94
-            ? baseAmplitude * ((100 - clamped) / 6)
-            : baseAmplitude
-        : baseAmplitude;
+      : baseAmplitude;
 
   const [phase, setPhase] = useState(0);
   const [amplitude, setAmplitude] = useState(targetAmplitude);
-  const targetAmpRef = useRef(targetAmplitude);
-  targetAmpRef.current = targetAmplitude;
+  const amplitudeRef = useRef(targetAmplitude);
+  const isAtProgressBoundary =
+    isDeterminate && (clamped <= 0 || clamped >= 100);
 
   useEffect(() => {
-    if (variant !== "wavy") return;
+    const startAmplitude = amplitudeRef.current;
+    if (startAmplitude === targetAmplitude) {
+      setAmplitude(targetAmplitude);
+      return;
+    }
+
+    const startTime = performance.now();
+    const duration = 300;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const easedProgress = progress * progress * (3 - 2 * progress);
+      const nextAmplitude =
+        startAmplitude + (targetAmplitude - startAmplitude) * easedProgress;
+      amplitudeRef.current = nextAmplitude;
+      setAmplitude(nextAmplitude);
+      if (progress < 1) rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [targetAmplitude]);
+
+  useEffect(() => {
+    if (
+      variant !== "wavy" ||
+      !animateWave ||
+      isAtProgressBoundary
+    ) {
+      return;
+    }
 
     let rafId = 0;
     let last = performance.now();
@@ -81,29 +107,13 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-
-      let keepRunning = false;
-
-      if (animateWave && (!isDeterminate || (clamped > 0 && clamped < 100))) {
-        setPhase((p) => (p - dt * 5.2) % (Math.PI * 2));
-        keepRunning = true;
-      }
-
-      setAmplitude((prev) => {
-        const diff = targetAmpRef.current - prev;
-        if (Math.abs(diff) < 0.03) return targetAmpRef.current;
-        keepRunning = true;
-        return prev + diff * Math.min(1, dt * 12);
-      });
-
-      if (keepRunning) {
-        rafId = requestAnimationFrame(tick);
-      }
+      setPhase((phase) => (phase - dt * 5.2) % (Math.PI * 2));
+      rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [variant, animateWave, isDeterminate, clamped, targetAmplitude]);
+  }, [variant, animateWave, isAtProgressBoundary]);
 
   if (variant === "flat") {
     return (
@@ -289,53 +299,61 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
 
   const baseAmplitude = variant === "wavy" ? Math.max(2, strokeWidth * 0.48) : 0;
   const targetAmplitude =
-    variant !== "wavy"
+    variant !== "wavy" || (isDeterminate && clamped === 100)
       ? 0
-      : isDeterminate
-        ? clamped <= 0 || clamped >= 100
-          ? 0
-          : clamped > 94
-            ? baseAmplitude * ((100 - clamped) / 6)
-            : baseAmplitude
-        : baseAmplitude;
+      : baseAmplitude;
 
   const [phase, setPhase] = useState(0);
   const [amplitude, setAmplitude] = useState(targetAmplitude);
-  const targetAmpRef = useRef(targetAmplitude);
-  targetAmpRef.current = targetAmplitude;
+  const amplitudeRef = useRef(targetAmplitude);
+  const isAtProgressBoundary =
+    isDeterminate && (clamped <= 0 || clamped >= 100);
 
   useEffect(() => {
-    if (variant !== "wavy") return;
+    const startAmplitude = amplitudeRef.current;
+    if (startAmplitude === targetAmplitude) {
+      setAmplitude(targetAmplitude);
+      return;
+    }
 
+    const startTime = performance.now();
+    const duration = 300;
     let rafId = 0;
-    let last = performance.now();
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-
-      let keepRunning = false;
-
-      if (!isDeterminate || (clamped > 0 && clamped < 100)) {
-        setPhase((p) => (p + dt * 4.5) % (Math.PI * 2));
-        keepRunning = true;
-      }
-
-      setAmplitude((prev) => {
-        const diff = targetAmpRef.current - prev;
-        if (Math.abs(diff) < 0.03) return targetAmpRef.current;
-        keepRunning = true;
-        return prev + diff * Math.min(1, dt * 12);
-      });
-
-      if (keepRunning) {
-        rafId = requestAnimationFrame(tick);
-      }
+      const progress = Math.min(1, (now - startTime) / duration);
+      const easedProgress = progress * progress * (3 - 2 * progress);
+      const nextAmplitude =
+        startAmplitude + (targetAmplitude - startAmplitude) * easedProgress;
+      amplitudeRef.current = nextAmplitude;
+      setAmplitude(nextAmplitude);
+      if (progress < 1) rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [variant, isDeterminate, clamped, targetAmplitude]);
+  }, [targetAmplitude]);
+
+  useEffect(() => {
+    if (
+      variant !== "wavy" ||
+      isAtProgressBoundary
+    ) {
+      return;
+    }
+
+    let rafId = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      setPhase((currentPhase) => (currentPhase + dt * 4.5) % (Math.PI * 2));
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [variant, isAtProgressBoundary]);
 
   const cx = size / 2;
   const cy = size / 2;

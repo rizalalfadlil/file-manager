@@ -1,5 +1,5 @@
 import React from 'react'
-import { Button, Dialog, ScrollArea, TextField } from '../expressive';
+import { Button, Dialog, LoadingIndicator, ScrollArea, TextField } from '../expressive';
 import { fsApi } from '../../api/fs';
 
 export default function Search({ dialogOpen, setDialogOpen, dialogOrigin, dialogTitle, searchQuery, setSearchQuery, searchResults, searching, navigateTo }: { dialogOpen: boolean, setDialogOpen: React.Dispatch<React.SetStateAction<boolean>>, dialogOrigin: any, dialogTitle: string, searchQuery: string, setSearchQuery: React.Dispatch<React.SetStateAction<string>>, searchResults: any[], searching: boolean, navigateTo: (path: string) => void }) {
@@ -23,13 +23,14 @@ export default function Search({ dialogOpen, setDialogOpen, dialogOrigin, dialog
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />
-      <ScrollArea className="h-[50dvh] overflow-y-auto mt-4 flex flex-col gap-1">
+      <ScrollArea className={`h-[50dvh] overflow-y-auto mt-4 flex flex-col gap-1`}>
         {searching ? (
-          <div className="h-full flex items-center justify-center opacity-70">
+          <div className="h-[50dvh] mt-auto flex flex-col gap-4 items-center justify-center opacity-70">
+            <LoadingIndicator contained/>
             <span>Searching...</span>
           </div>
         ) : searchResults.length === 0 ? (
-          <div className="h-full flex items-center justify-center opacity-70">
+            <div className="h-[50dvh] mt-auto flex flex-col gap-4 items-center justify-center opacity-70">
             <span>
               {searchQuery.trim()
                 ? "No matching items found"

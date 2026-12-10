@@ -3,6 +3,8 @@ import { animate, motion, useMotionValue } from "motion/react";
 
 export interface ScrollAreaProps {
   children: React.ReactNode;
+  /** Scroll direction. Horizontal mode maps vertical mouse-wheel movement to horizontal scrolling. */
+  orientation?: "vertical" | "horizontal";
   /** Maximum height of the scrollable container */
   maxHeight?: number | string;
   /** Maximum stretch ratio at boundary (e.g. 0.12 = 12% stretch) */
@@ -15,11 +17,11 @@ export interface ScrollAreaProps {
   style?: React.CSSProperties;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
-
 }
 
 export const ScrollArea: React.FC<ScrollAreaProps> = ({
   children,
+  orientation = "vertical",
   maxHeight = "100%",
   maxStretch = 0.12,
   stretchEnabled = true,
@@ -27,7 +29,7 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
   className = "",
   style,
   onClick,
-  onContextMenu
+  onContextMenu,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const stretchTimeoutRef = useRef<number | null>(null);
@@ -35,13 +37,15 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
   const touchStartYRef = useRef<number | null>(null);
   const dragStateRef = useRef<{
     dragging: boolean;
-    startY: number;
-    startScrollTop: number;
-  }>({ dragging: false, startY: 0, startScrollTop: 0 });
+    startPosition: number;
+    startScroll: number;
+  }>({ dragging: false, startPosition: 0, startScroll: 0 });
 
   const [thumb, setThumb] = useState({
     height: 40,
     top: 0,
+    width: 40,
+    left: 0,
     scrollable: false,
   });
   const [activeScroll, setActiveScroll] = useState(false);
@@ -55,24 +59,51 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
   const updateThumb = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    const scrollable = scrollHeight > clientHeight + 1;
+    const horizontal = orientation === "horizontal";
+    const viewportSize = horizontal ? el.clientWidth : el.clientHeight;
+    const contentSize = horizontal ? el.scrollWidth : el.scrollHeight;
+    const scrollPosition = horizontal ? el.scrollLeft : el.scrollTop;
+    const scrollable = contentSize > viewportSize + 1;
     if (!scrollable) {
-      setThumb({ height: 0, top: 0, scrollable: false });
+      setThumb({
+        height: 0,
+        top: 0,
+        width: 0,
+        left: 0,
+        scrollable: false,
+      });
       return;
     }
 
     const trackPadding = 8;
-    const trackHeight = Math.max(24, clientHeight - trackPadding * 2);
-    const ratio = clientHeight / scrollHeight;
-    const thumbHeight = Math.max(32, Math.round(trackHeight * ratio));
-    const maxScroll = scrollHeight - clientHeight;
-    const maxThumbTop = trackHeight - thumbHeight;
-    const thumbTop =
-      maxScroll > 0 ? Math.round((scrollTop / maxScroll) * maxThumbTop) : 0;
+    const trackSize = Math.max(24, viewportSize - trackPadding * 2);
+    const ratio = viewportSize / contentSize;
+    const thumbSize = Math.max(32, Math.round(trackSize * ratio));
+    const maxScroll = contentSize - viewportSize;
+    const maxThumbPosition = trackSize - thumbSize;
+    const thumbPosition =
+      maxScroll > 0
+        ? Math.round((scrollPosition / maxScroll) * maxThumbPosition)
+        : 0;
 
-    setThumb({ height: thumbHeight, top: thumbTop, scrollable: true });
-  }, []);
+    setThumb(
+      horizontal
+        ? {
+            height: 6,
+            top: 0,
+            width: thumbSize,
+            left: thumbPosition,
+            scrollable: true,
+          }
+        : {
+            height: thumbSize,
+            top: thumbPosition,
+            width: 6,
+            left: 0,
+            scrollable: true,
+          },
+    );
+  }, [orientation]);
 
   useEffect(() => {
     updateThumb();
@@ -132,6 +163,21 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
     if (!el) return;
     revealScrollbar();
 
+    if (orientation === "horizontal") {
+      const maxScrollLeft = el.scrollWidth - el.clientWidth;
+      if (maxScrollLeft <= 1) return;
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const nextScrollLeft = Math.max(
+        0,
+        Math.min(maxScrollLeft, el.scrollLeft + delta),
+      );
+      if (nextScrollLeft !== el.scrollLeft) {
+        e.preventDefault();
+        el.scrollLeft = nextScrollLeft;
+      }
+      return;
+    }
+
     if (!stretchEnabled) return;
     const { scrollTop, scrollHeight, clientHeight } = el;
     const atTop = scrollTop <= 0.5;
@@ -153,7 +199,9 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const el = viewportRef.current;
-    if (!el || touchStartYRef.current === null) return;
+    if (!el) return;
+    if (orientation === "horizontal") return;
+    if (touchStartYRef.current === null) return;
     const currentY = e.touches[0]?.clientY ?? touchStartYRef.current;
     const dy = touchStartYRef.current - currentY;
     touchStartYRef.current = currentY;
@@ -182,12 +230,21 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
       if (!dragStateRef.current.dragging) return;
       const el = viewportRef.current;
       if (!el) return;
-      const trackHeight = Math.max(24, el.clientHeight - 16);
-      const maxThumbTop = Math.max(1, trackHeight - thumb.height);
-      const maxScroll = el.scrollHeight - el.clientHeight;
-      const deltaY = e.clientY - dragStateRef.current.startY;
-      const scrollDelta = (deltaY / maxThumbTop) * maxScroll;
-      el.scrollTop = dragStateRef.current.startScrollTop + scrollDelta;
+      if (orientation === "horizontal") {
+        const trackWidth = Math.max(24, el.clientWidth - 16);
+        const maxThumbLeft = Math.max(1, trackWidth - thumb.width);
+        const maxScroll = el.scrollWidth - el.clientWidth;
+        const deltaX = e.clientX - dragStateRef.current.startPosition;
+        const scrollDelta = (deltaX / maxThumbLeft) * maxScroll;
+        el.scrollLeft = dragStateRef.current.startScroll + scrollDelta;
+      } else {
+        const trackHeight = Math.max(24, el.clientHeight - 16);
+        const maxThumbTop = Math.max(1, trackHeight - thumb.height);
+        const maxScroll = el.scrollHeight - el.clientHeight;
+        const deltaY = e.clientY - dragStateRef.current.startPosition;
+        const scrollDelta = (deltaY / maxThumbTop) * maxScroll;
+        el.scrollTop = dragStateRef.current.startScroll + scrollDelta;
+      }
       revealScrollbar();
     };
 
@@ -204,17 +261,23 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [thumb.height, revealScrollbar]);
+  }, [orientation, thumb.height, thumb.width, revealScrollbar]);
 
   const handleThumbMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     const el = viewportRef.current;
     if (!el) return;
-    dragStateRef.current = {
-      dragging: true,
-      startY: e.clientY,
-      startScrollTop: el.scrollTop,
-    };
+    dragStateRef.current = orientation === "horizontal"
+      ? {
+          dragging: true,
+          startPosition: e.clientX,
+          startScroll: el.scrollLeft,
+        }
+      : {
+          dragging: true,
+          startPosition: e.clientY,
+          startScroll: el.scrollTop,
+        };
     setIsDragging(true);
     revealScrollbar();
   };
@@ -225,7 +288,7 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
   return (
     <div
       className={`md-scroll-area ${isDragging ? "is-dragging" : ""} ${className}`}
-      style={{ maxHeight, ...style }}
+      style={{ ...(orientation === "vertical" ? { maxHeight } : {}), ...style }}
       onMouseEnter={() => setActiveScroll(true)}
       onMouseLeave={() => {
         if (!isDragging) setActiveScroll(false);
@@ -233,8 +296,8 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
     >
       <div
         ref={viewportRef}
-        className="md-scroll-viewport"
-        style={{ maxHeight }}
+        className={`md-scroll-viewport ${orientation === "horizontal" ? "is-horizontal" : ""}`}
+        style={orientation === "vertical" ? { maxHeight } : undefined}
         onScroll={() => {
           updateThumb();
           revealScrollbar();
@@ -247,7 +310,7 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
         onContextMenu={onContextMenu}
       >
         <motion.div
-          className="md-scroll-content"
+          className={`md-scroll-content ${orientation === "horizontal" ? "is-horizontal" : ""}`}
           style={{
             scaleY,
             transformOrigin:
@@ -261,17 +324,27 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
       {thumb.scrollable && (
         <div
           className={`md-scroll-track ${showThumb ? "is-visible" : ""}`}
+          data-orientation={orientation}
           aria-hidden="true"
         >
           <motion.div
             className="md-scroll-thumb"
             onMouseDown={handleThumbMouseDown}
             animate={{
-              y: thumb.top,
-              height: thumb.height,
-              width: isDragging ? 8 : 6,
+              ...(orientation === "horizontal"
+                ? {
+                    x: thumb.left,
+                    width: thumb.width,
+                    height: isDragging ? 8 : 6,
+                  }
+                : {
+                    y: thumb.top,
+                    height: thumb.height,
+                    width: isDragging ? 8 : 6,
+                  }),
             }}
             transition={{
+              x: { type: "spring", stiffness: 520, damping: 38, mass: 0.4 },
               y: { type: "spring", stiffness: 520, damping: 38, mass: 0.4 },
               height: { duration: 0.15 },
               width: { type: "spring", stiffness: 450, damping: 28 },

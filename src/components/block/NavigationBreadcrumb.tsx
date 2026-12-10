@@ -1,10 +1,12 @@
 import React, { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AnchorRect,
   Button,
   Chip,
   Menu,
   MenuPlacement,
+  ScrollArea,
 } from "../expressive";
 import { fsApi, TreeNode } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
@@ -56,39 +58,50 @@ export default function NavigationBreadcrumb() {
         items={
           anchoredMenu.subfolders.length > 0
             ? anchoredMenu.subfolders.map((sub) => ({
-                id: sub.path,
-                label: sub.name,
-                icon: "folder",
-                onSelect: () => navigateTo(sub.path),
-              }))
+              id: sub.path,
+              label: sub.name,
+              icon: "folder",
+              onSelect: () => navigateTo(sub.path),
+            }))
             : [
-                {
-                  id: "empty",
-                  label: "No subfolders",
-                  icon: "folder_off",
-                  disabled: true,
-                },
-              ]
+              {
+                id: "empty",
+                label: "No subfolders",
+                icon: "folder_off",
+                disabled: true,
+              },
+            ]
         }
       />
-      <nav className="flex gap-2 items-center flex-wrap">
-        {breadcrumbs.map((crumb, i) => (
-          <span key={crumb.path} className="flex items-center gap-1">
-            <Chip
-              icon={i === 0 ? "hard_disk" : "folder"}
-              label={crumb.name}
-              onClick={() => navigateTo(crumb.path)}
-            />
-            <Button
-              shape="icon"
-              onClick={(e) => openAnchoredMenu(e, "bottom-start", crumb.path)}
-              size="xs"
-              variant="text"
-              icon="chevron_right"
-            />
-          </span>
-        ))}
-      </nav>
+      <ScrollArea orientation="horizontal" className="flex gap-2 items-center overflow-x-auto w-full overflow-y-hidden p-4">
+        <AnimatePresence initial={false}>
+          {breadcrumbs.map((crumb, i) => (
+            <motion.span
+              key={crumb.path}
+              layout
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 10 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="flex items-center gap-1 w-fit text-nowrap"
+            >
+              <Chip
+                icon={i === 0 ? "hard_disk" : "folder"}
+                label={crumb.name}
+                onClick={() => navigateTo(crumb.path)}
+              />
+              {i < breadcrumbs.length -1  && <Button
+                shape="icon"
+                onClick={(e) => openAnchoredMenu(e, "bottom-start", crumb.path)}
+                size="xs"
+                variant="text"
+                icon="chevron_right"
+              />}
+            </motion.span>
+          ))}
+          
+        </AnimatePresence>
+      </ScrollArea>
     </>
   );
 }

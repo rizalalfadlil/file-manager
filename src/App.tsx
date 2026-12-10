@@ -40,6 +40,7 @@ import {
 function AppContent() {
   const { currentPath, navigateTo, openItem, refresh } = useNavigation();
   const [showExample, setShowExample] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogOrigin, setDialogOrigin] = useState<DialogOriginRect | null>(
     null,
@@ -62,10 +63,10 @@ function AppContent() {
   const [propertiesItems, setPropertiesItems] = useState<
     (
       | {
-          target: ContextMenuTarget;
-          properties: ItemProperties;
-          thumbnail: string | null;
-        }
+        target: ContextMenuTarget;
+        properties: ItemProperties;
+        thumbnail: string | null;
+      }
       | { target: ContextMenuTarget; error: string }
     )[]
   >([]);
@@ -134,10 +135,10 @@ function AppContent() {
       isCancelled: () => boolean,
     ) => Promise<FileOperationUndo>,
   ) => {
-      if (operationInProgress.current) {
-        showSnackbar("Operasi lain sedang berjalan", "sync");
-        return;
-      }
+    if (operationInProgress.current) {
+      showSnackbar("Operasi lain sedang berjalan", "sync");
+      return;
+    }
     operationInProgress.current = true;
     cancelOperation.current = false;
     setProgressSnack({
@@ -172,29 +173,29 @@ function AppContent() {
         canUndo ? "Batal" : undefined,
         canUndo
           ? async () => {
-              setProgressSnack({
+            setProgressSnack({
+              open: true,
+              message: "Mengembalikan perubahan...",
+            });
+            try {
+              await undoFileOperation(undo);
+              refresh();
+              setSnackbar({
                 open: true,
-                message: "Mengembalikan perubahan...",
+                message: "Perubahan berhasil dibatalkan",
+                icon: "undo",
               });
-              try {
-                await undoFileOperation(undo);
-                refresh();
-                setSnackbar({
-                  open: true,
-                  message: "Perubahan berhasil dibatalkan",
-                  icon: "undo",
-                });
-              } catch (error) {
-                refresh();
-                setSnackbar({
-                  open: true,
-                  message: `Gagal membatalkan: ${error}`,
-                  icon: "error",
-                });
-              } finally {
-                setProgressSnack({ open: false, message: "" });
-              }
+            } catch (error) {
+              refresh();
+              setSnackbar({
+                open: true,
+                message: `Gagal membatalkan: ${error}`,
+                icon: "error",
+              });
+            } finally {
+              setProgressSnack({ open: false, message: "" });
             }
+          }
           : undefined,
       );
     } catch (error) {
@@ -255,8 +256,8 @@ function AppContent() {
       (reportProgress, isCancelled) => {
         return pasteClipboard(clipboard, destination, reportProgress, isCancelled)
           .then((undo) => {
-        if (operation === "cut") setClipboard(null);
-        return undo;
+            if (operation === "cut") setClipboard(null);
+            return undo;
           });
       },
     );
@@ -414,7 +415,7 @@ function AppContent() {
   };
 
   return (
-    <div>
+    <div onContextMenu={(e) => e.preventDefault()}>
       <Search
         dialogOpen={dialogOpen}
         setDialogOpen={setDialogOpen}
@@ -584,8 +585,18 @@ function AppContent() {
         <Showcase close={() => setShowExample(false)} />
       ) : (
         <div className="background h-dvh select-none flex flex-col">
-          <div className="flex gap-4 h-full grow items-stretch">
+          <div className="app-layout flex gap-4 h-full grow items-stretch">
+            <button
+              type="button"
+              className={`mobile-sidebar-scrim ${mobileSidebarOpen ? "is-open" : ""}`}
+              aria-label="Close navigation menu"
+              aria-hidden={!mobileSidebarOpen}
+              tabIndex={mobileSidebarOpen ? 0 : -1}
+              onClick={() => setMobileSidebarOpen(false)}
+            />
             <Sidebar
+              mobileOpen={mobileSidebarOpen}
+              onCloseMobile={() => setMobileSidebarOpen(false)}
               openSettings={() => setShowExample(true)}
               state={state()}
               clipboard={clipboard}
@@ -601,19 +612,29 @@ function AppContent() {
                 openContextMenu([target], target.path, x, y)
               }
             />
-            <div className="section grow">
-              <header className="flex items-center justify-start gap-4">
+            <div className="section grow app-workspace">
+              <header className="app-header flex items-center justify-start gap-4 *:truncate">
+                <Button
+                  className="app-menu-toggle"
+                  icon="menu"
+                  shape="icon"
+                  variant="tonal"
+                  size="lg"
+                  aria-label="Open navigation menu"
+                  onClick={() => setMobileSidebarOpen(true)}
+                />
                 <Button
                   icon="Search"
                   size="lg"
                   align="start"
                   variant="tonal"
-                  className="grow"
+                  className="app-search-button grow"
                   onClick={(e) => openDialogFrom(e, "Search Folder")}
                 >
-                  search this folder
+                  Search this folder
                 </Button>
                 <Button
+                  className="app-terminal-button"
                   icon="terminal"
                   size="lg"
                   align="start"
@@ -623,7 +644,7 @@ function AppContent() {
                 </Button>
               </header>
               <main
-                className="section grow overflow-hidden"
+                className="section grow overflow-hidden app-file-panel"
                 style={{ backgroundColor: "var(--md-sys-color-background)" }}
               >
                 <Items

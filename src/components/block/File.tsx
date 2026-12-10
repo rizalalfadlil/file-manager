@@ -37,18 +37,20 @@ export default function File({
         : sortBy === "modified"
           ? file.modified
           : undefined;
-  
-  
+
+
 
   return display === "list" ? (
     <Button
       align="start"
-      size="lg"
+      size="xs"
+      className="w-full"
       shape="square"
-      variant={selectedFile.includes(file.id) ? "tonal" : "text"}
+      variant={selectedFile.includes(file.id) ? "filled" : "tonal"}
       trailingProp={sortBy && trailingText(sortValue)}
       icon={iconMap[file.type] || "insert_drive_file"}
       onClick={(event) => handleFileClick(event, file.id)}
+      onSelect={(e) => e.preventDefault()}
       onDoubleClick={() => handleFileDoubleClick(file)}
       onContextMenu={(e) => handleFileClick(e, file.id, true)}
     >
@@ -56,18 +58,19 @@ export default function File({
     </Button>
   ) : (
     <Card
+      onSelect={(e) => e.preventDefault()}
       onClick={(event) => handleFileClick(event, file.id)}
       onDoubleClick={() => handleFileDoubleClick(file)}
       onContextMenu={(e) => handleFileClick(e, file.id, true)}
-      variant={selectedFile.includes(file.id) ? "expressive" : "outlined"}
+      variant={selectedFile.includes(file.id) ? "expressive" : "filled"}
       interactive
-      className="flex flex-col justify-start gap-2 p-4 w-48 h-64"
+      className="flex grow flex-col justify-start gap-2 p-4 min-w-1 w-full"
     >
       <div className="w-full">
         <div
           style={{
             borderRadius: "var(--md-sys-shape-corner-medium)",
-            backgroundColor: "var(--md-sys-color-surface-container-high)",
+            // backgroundColor: "var(--md-sys-color-surface-container-high)",
           }}
           className="flex items-center w-full justify-center aspect-square overflow-hidden"
         >
@@ -79,7 +82,9 @@ export default function File({
             />
           ) : (
             <Icon
-              name={iconMap[file.type] || "insert_drive_file"}
+                  name={iconMap[file.type] || "insert_drive_file"}
+                  filled={selectedFile.includes(file.id)}
+                  style={{ color:"var(--md-sys-color-primary)"}}
               size={64}
             />
           )}

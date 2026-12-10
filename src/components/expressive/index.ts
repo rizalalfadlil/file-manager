@@ -12,3 +12,4 @@ export * from "./Tooltip";
 export * from "./Menu";
 export * from "./FloatingToolbar";
 export * from "./ScrollArea";
+export * from "./Carousel";

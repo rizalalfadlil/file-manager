@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   ButtonGroup,
+  Carousel,
   Card,
   CardBody,
   Chip,
@@ -31,6 +32,10 @@ import {
   TextField,
   Tooltip,
 } from "./components/expressive";
+import type {
+  CarouselAlignment,
+  CarouselLayout,
+} from "./components/expressive";
 
 type PaletteId = "berry" | "sage" | "amber" | "ocean";
 
@@ -39,6 +44,20 @@ const PALETTE_OPTIONS: { value: PaletteId; label: string; icon: string }[] = [
   { value: "sage", label: "Sage", icon: "eco" },
   { value: "amber", label: "Amber", icon: "wb_sunny" },
   { value: "ocean", label: "Ocean", icon: "water_drop" },
+];
+
+const CAROUSEL_LAYOUTS: { value: CarouselLayout; label: string }[] = [
+  { value: "multi-browse", label: "Multi-browse" },
+  { value: "uncontained", label: "Uncontained" },
+  { value: "uncontained-multi-aspect-ratio", label: "Multi-aspect" },
+  { value: "hero", label: "Hero" },
+  { value: "center-aligned-hero", label: "Centered hero" },
+  { value: "full-screen", label: "Full-screen" },
+];
+
+const CAROUSEL_ALIGNMENTS: { value: CarouselAlignment; label: string }[] = [
+  { value: "start", label: "Start" },
+  { value: "center", label: "Center" },
 ];
 
 const COLOR_TOKENS = [
@@ -147,6 +166,10 @@ function Showcase({close} : {close?: () => void}) {
   const [activeToolbar, setActiveToolbar] = useState("home");
   const [filledIcons, setFilledIcons] = useState(false);
   const [activeShape, setActiveShape] = useState<ExpressiveShapeName>("cookie-9");
+  const [carouselLayout, setCarouselLayout] =
+    useState<CarouselLayout>("multi-browse");
+  const [carouselAlignment, setCarouselAlignment] =
+    useState<CarouselAlignment>("start");
 
   // Floating elements state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -606,6 +629,91 @@ function Showcase({close} : {close?: () => void}) {
             </CardBody>
           </Card>
         </div>
+      </section>
+
+      <section className="showcase-section">
+        <div className="showcase-section__header">
+          <h2 className="md-headline-small" style={{ margin: 0 }}>
+            Material 3 Carousel <br />
+            <p className="text-red-500 text-xs">(wrong, rebuild later)</p>
+          </h2>
+          
+          <span
+            className="md-body-medium"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
+            Enam pola layout dengan visual parallax dan ukuran item adaptif.
+            
+          </span>
+        </div>
+        <div className="showcase-carousel-options">
+          <ButtonGroup
+            options={CAROUSEL_LAYOUTS}
+            value={carouselLayout}
+            onChange={(value) => setCarouselLayout(value as CarouselLayout)}
+          />
+          <ButtonGroup
+            options={CAROUSEL_ALIGNMENTS}
+            value={carouselAlignment}
+            onChange={(value) =>
+              setCarouselAlignment(value as CarouselAlignment)
+            }
+          />
+        </div>
+        <Carousel
+          ariaLabel="Material 3 featured content"
+          layout={carouselLayout}
+          alignment={carouselAlignment}
+          items={[
+            {
+              id: "garden",
+              label: "Quiet garden",
+              alt: "Illustration of a green garden",
+              visual: (
+                <div className="showcase-carousel-art showcase-carousel-art--garden">
+                  <Icon name="local_florist" size={100} filled />
+                  <span className="showcase-carousel-art__orb" />
+                </div>
+              ),
+            },
+            {
+              id: "sunset",
+              label: "Evening glow",
+              alt: "Illustration of a warm sunset",
+              aspectRatio: "4 / 3",
+              visual: (
+                <div className="showcase-carousel-art showcase-carousel-art--sunset">
+                  <Icon name="wb_twilight" size={104} filled />
+                  <span className="showcase-carousel-art__horizon" />
+                </div>
+              ),
+            },
+            {
+              id: "ocean",
+              label: "Blue horizon",
+              alt: "Illustration of a blue ocean",
+              aspectRatio: "3 / 4",
+              visual: (
+                <div className="showcase-carousel-art showcase-carousel-art--ocean">
+                  <Icon name="water" size={112} filled />
+                  <span className="showcase-carousel-art__orb" />
+                </div>
+              ),
+            },
+            {
+              id: "studio",
+              label: "Creative studio",
+              alt: "Illustration of a creative studio",
+              aspectRatio: "16 / 9",
+              visual: (
+                <div className="showcase-carousel-art showcase-carousel-art--studio">
+                  <Icon name="palette" size={100} filled />
+                  <span className="showcase-carousel-art__orb" />
+                </div>
+              ),
+            },
+          ]}
+        />
       </section>
 
       {/* 5. Chips */}

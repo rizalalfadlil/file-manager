@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Button,
   Card,
@@ -16,6 +17,8 @@ import NavigationArrow from "./NavigationArrow";
 import { ContextMenuTarget } from "../../api/menu";
 
 type SidebarProps = {
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
   openSettings?: () => void;
   state: string;
   clipboard: ClipboardState | null;
@@ -29,6 +32,8 @@ type SidebarProps = {
 };
 
 export default function Sidebar({
+  mobileOpen = false,
+  onCloseMobile,
   openSettings,
   state,
   clipboard,
@@ -44,9 +49,13 @@ export default function Sidebar({
     standardFolders,
     drives,
     currentPath,
-    navigateTo: onNavigate,
+    navigateTo,
   } = useNavigation();
   const [expandTree, setExpandTree] = useState(false);
+  const onNavigate = (path: string) => {
+    navigateTo(path);
+    onCloseMobile?.();
+  };
 
   const buttonMap: Record<
     string,
@@ -110,7 +119,17 @@ export default function Sidebar({
   );
 
   return (
-    <aside className="section sidebar w-72">
+    <aside className={`section sidebar w-72 ${mobileOpen ? "is-mobile-open" : ""}`}>
+      <div className="sidebar-mobile-header">
+        <span className="md-title-medium">Navigation</span>
+        <Button
+          icon="close"
+          shape="icon"
+          variant="text"
+          aria-label="Close navigation menu"
+          onClick={onCloseMobile}
+        />
+      </div>
       <Button
         icon={currentButton.icon}
         shape="square"
@@ -121,44 +140,53 @@ export default function Sidebar({
         {currentButton.label}
       </Button>
       <NavigationArrow/>
-      {!expandTree && (
-        <section className="flex flex-col">
-          <p className="text-lg uppercase">Shortcut</p>
-          <Button
-            align="start"
-            icon="home"
-            variant="text"
-            size="lg"
-            disabled={!standardFolders?.home}
-            onClick={() =>
-              standardFolders?.home && onNavigate(standardFolders.home)
-            }
+      <AnimatePresence initial={false}>
+        {!expandTree && (
+          <motion.section
+            key="sidebar-shortcuts"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="flex flex-col overflow-hidden"
           >
-            Home
-          </Button>
-          <Button align="start" icon="history" variant="text" size="lg">
-            Recent
-          </Button>
-          <Button
-            align="start"
-            color="error"
-            icon="delete"
-            variant="text"
-            size="lg"
-          >
-            Trash
-          </Button>
-          <Button
-            align="start"
-            icon="settings"
-            variant="text"
-            size="lg"
-            onClick={openSettings}
-          >
-            Settings
-          </Button>
-        </section>
-      )}
+            <p className="text-lg uppercase">Shortcut</p>
+            <Button
+              align="start"
+              icon="home"
+              variant="text"
+              size="lg"
+              disabled={!standardFolders?.home}
+              onClick={() =>
+                standardFolders?.home && onNavigate(standardFolders.home)
+              }
+            >
+              Home
+            </Button>
+            <Button align="start" icon="history" variant="text" size="lg">
+              Recent
+            </Button>
+            <Button
+              align="start"
+              color="error"
+              icon="delete"
+              variant="text"
+              size="lg"
+            >
+              Trash
+            </Button>
+            <Button
+              align="start"
+              icon="settings"
+              variant="text"
+              size="lg"
+              onClick={openSettings}
+            >
+              Settings
+            </Button>
+          </motion.section>
+        )}
+      </AnimatePresence>
       <section className="sidebar-tree-section min-h-0 grow text-start w-full flex flex-col">
         <span className="sidebar-section-heading flex items-center gap-2">
           <p className="md-label-large grow">DIRECTORIES</p>
@@ -189,75 +217,95 @@ export default function Sidebar({
       </section>
       <section className="space-y-2">
         <p className="text-lg uppercase">Storages</p>
-        {primaryDrive && (
-          <Card
-            variant="outlined"
-            interactive
-            onClick={() => onNavigate(primaryDrive.mount_point)}
-          >
-            <CardBody>
-              <div className="flex items-center gap-4">
-                <ShapeContainer
-                  shape="squircle"
-                  size={48}
-                  bg="var(--md-sys-color-primary)"
-                  color="var(--md-sys-color-on-primary)"
-                >
-                  <Icon name="hard_disk" size={24} filled />
-                </ShapeContainer>
-                <div className="min-w-0">
-                  <h3 className="md-title-large truncate">
-                    {primaryDrive.name === primaryDrive.mount_point
-                      ? primaryDrive.mount_point
-                      : `${primaryDrive.name} (${primaryDrive.mount_point.replace(/[\\/]+$/, "")})`}
-                  </h3>
-                </div>
-              </div>
-              <div className="mt-4 flex flex-col gap-1">
-                {(() => {
-                  const pct =
-                    primaryDrive.total_space > 0
-                      ? Math.round(
-                          (primaryDrive.used_space / primaryDrive.total_space) *
-                            100,
-                        )
-                      : 0;
-                  return (
-                    <>
-                      <LinearProgress variant="wavy" value={pct} />
-                      <p className="text-xs">
-                        {formatBytes(primaryDrive.used_space)} /{" "}
-                        {formatBytes(primaryDrive.total_space)} Used ({pct}%)
-                      </p>
-                    </>
-                  );
-                })()}
-              </div>
-            </CardBody>
-          </Card>
-        )}
-        {secondaryDrives.map((drive) => {
-          const pct =
-            drive.total_space > 0
-              ? Math.round((drive.used_space / drive.total_space) * 100)
-              : 0;
-          const label =
-            drive.name === drive.mount_point
-              ? drive.mount_point
-              : `${drive.name} (${drive.mount_point.replace(/[\\/]+$/, "")})`;
-          return (
-            <Button
-              key={drive.mount_point}
-              icon="hard_disk"
-              variant="outlined"
-              className="w-full"
-              onClick={() => onNavigate(drive.mount_point)}
-              trailingProp={<CircularProgress size={24} value={pct} />}
+        <AnimatePresence initial={false}>
+          {primaryDrive && (
+            <motion.div
+              key={primaryDrive.mount_point}
+              layout
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
             >
-              {label}
-            </Button>
-          );
-        })}
+              <Card
+                variant="outlined"
+                interactive
+                onClick={() => onNavigate(primaryDrive.mount_point)}
+              >
+                <CardBody>
+                  <div className="flex items-center gap-4">
+                    <ShapeContainer
+                      shape="squircle"
+                      size={48}
+                      bg="var(--md-sys-color-primary)"
+                      color="var(--md-sys-color-on-primary)"
+                    >
+                      <Icon name="hard_disk" size={24} filled />
+                    </ShapeContainer>
+                    <div className="min-w-0">
+                      <h3 className="md-title-large truncate">
+                        {primaryDrive.name === primaryDrive.mount_point
+                          ? primaryDrive.mount_point
+                          : `${primaryDrive.name} (${primaryDrive.mount_point.replace(/[\\/]+$/, "")})`}
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-col gap-1">
+                    {(() => {
+                      const pct =
+                        primaryDrive.total_space > 0
+                          ? Math.round(
+                              (primaryDrive.used_space /
+                                primaryDrive.total_space) *
+                                100,
+                            )
+                          : 0;
+                      return (
+                        <>
+                          <LinearProgress value={pct} />
+                          <p className="text-xs">
+                            {formatBytes(primaryDrive.used_space)} /{" "}
+                            {formatBytes(primaryDrive.total_space)} Used ({pct}%)
+                          </p>
+                        </>
+                      );
+                    })()}
+                  </div>
+                </CardBody>
+              </Card>
+            </motion.div>
+          )}
+          {secondaryDrives.map((drive) => {
+            const pct =
+              drive.total_space > 0
+                ? Math.round((drive.used_space / drive.total_space) * 100)
+                : 0;
+            const label =
+              drive.name === drive.mount_point
+                ? drive.mount_point
+                : `${drive.name} (${drive.mount_point.replace(/[\\/]+$/, "")})`;
+            return (
+              <motion.div
+                key={drive.mount_point}
+                layout
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+              >
+                <Button
+                  icon="hard_disk"
+                  variant="outlined"
+                  className="w-full"
+                  onClick={() => onNavigate(drive.mount_point)}
+                  trailingProp={<CircularProgress size={24} value={pct} />}
+                >
+                  {label}
+                </Button>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </section>
     </aside>
   );
