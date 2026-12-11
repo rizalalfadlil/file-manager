@@ -21,6 +21,7 @@ import NavigationBreadcrumb from "./NavigationBreadcrumb";
 import File from "./File";
 import HomeCard from "./HomeCard";
 import { ContextMenuTarget } from "../../api/menu";
+import { usePreferences } from "../../api/preferences";
 
 type ItemsProps = {
   setFile: React.Dispatch<React.SetStateAction<FileItem[]>>;
@@ -55,9 +56,14 @@ export default function Items({
     setBreadcrumbs: onBreadcrumbsChange,
     openItem,
   } = useNavigation();
-  const DISPLAY_OPTIONS: { value: "list" | "grid"; icon: string }[] = [
-    { value: "list", icon: "view_list" },
-    { value: "grid", icon: "view_module" },
+  const { language, t } = usePreferences();
+  const DISPLAY_OPTIONS: {
+    value: "list" | "grid";
+    icon: string;
+    ariaLabel: string;
+  }[] = [
+    { value: "list", icon: "view_list", ariaLabel: t("List view") },
+    { value: "grid", icon: "view_module", ariaLabel: t("Grid view") },
   ];
 
   const [items, setItems] = useState<FileItem[]>([]);
@@ -170,7 +176,7 @@ export default function Items({
 
   const openTargetItem = (item: FileItem) => {
     openItem(item).catch((err) => {
-      showSnackbar(`Gagal membuka file: ${err}`, "error");
+      showSnackbar(t("Failed to open file: {error}", { error: err }), "error");
     });
   };
 
@@ -226,7 +232,6 @@ export default function Items({
       }
     }
   };
-
   const toContextTarget = (item: FileItem): ContextMenuTarget => ({
     name: item.name,
     path: item.path,
@@ -289,7 +294,7 @@ export default function Items({
     } else if (sortBy === "size" && typeof value === "number") {
       return value > 0 ? formatBytes(value) : "-";
     } else if (sortBy === "modified" && typeof value === "number") {
-      return new Date(value).toLocaleDateString();
+      return new Date(value).toLocaleDateString(language === "id" ? "id-ID" : "en-US");
     }
     return null;
   };
@@ -300,6 +305,40 @@ export default function Items({
     }
     setFile(items.filter((f) => selectedFile.includes(f.id)));
   }, [selectedFile, items]);
+
+  useEffect(() => {
+    const handleSelectionShortcut = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"))
+      ) {
+        return;
+      }
+
+      const command = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (command && key === "a" && items.length > 0) {
+        event.preventDefault();
+        setSelectMode(true);
+        setSelectedFile(items.map((item) => item.id));
+        selectionAnchorRef.current = items[0].id;
+      } else if (
+        command &&
+        key === "d" &&
+        selectMode &&
+        selectedFile.length === items.length
+      ) {
+        event.preventDefault();
+        setSelectedFile([]);
+        selectionAnchorRef.current = null;
+      }
+    };
+
+    window.addEventListener("keydown", handleSelectionShortcut);
+    return () => window.removeEventListener("keydown", handleSelectionShortcut);
+  }, [items, selectMode, selectedFile.length]);
 
   const iconMap: Record<string, string> = {
     folder: "folder",
@@ -327,6 +366,9 @@ export default function Items({
     <div
       className="items-view flex flex-col gap-4 h-full min-h-0"
       onClick={() => setSelectedFile([])}
+      onContextMenu={(event) => {
+        onContextMenu([], currentPath, event.clientX, event.clientY);
+      }}
     >
       <Menu
         open={anchoredMenu.open}
@@ -335,7 +377,11 @@ export default function Items({
         onClose={() => setAnchoredMenu((m) => ({ ...m, open: false }))}
         items={Object.keys(iconMap).map((ic) => ({
           id: ic,
-          label: ic,
+          label: t(
+            ic === "folder"
+              ? "Folder"
+              : `${ic.charAt(0).toUpperCase()}${ic.slice(1)}`,
+          ),
           icon: iconMap[ic],
           selected: ic === filterBy,
           onSelect: () =>
@@ -350,7 +396,7 @@ export default function Items({
           {
             id: "open",
             icon: "open_in_new",
-            ariaLabel: "Open",
+            ariaLabel: t("Open"),
             disabled: selectedFile.length !== 1,
             onClick: () => {
               if (selectedItem) {
@@ -361,7 +407,7 @@ export default function Items({
           {
             id: "copy",
             icon: "content_copy",
-            ariaLabel: "Copy",
+            ariaLabel: t("Copy"),
             disabled: selectedFile.length === 0,
             onClick: () =>
               onCopy(items.filter((item) => selectedFile.includes(item.id)).map(toContextTarget)),
@@ -369,7 +415,7 @@ export default function Items({
           {
             id: "cut",
             icon: "content_cut",
-            ariaLabel: "Cut",
+            ariaLabel: t("Cut"),
             disabled: selectedFile.length === 0,
             onClick: () =>
               onCut(items.filter((item) => selectedFile.includes(item.id)).map(toContextTarget)),
@@ -381,8 +427,8 @@ export default function Items({
                 icon: "content_paste",
                 ariaLabel:
                   selectedFile.length === 1 && selectedItem?.is_dir
-                    ? "Paste Into Folder"
-                    : "Paste Here",
+                    ? t("Paste Into Folder")
+                    : t("Paste Here"),
                 onClick: () =>
                   onPaste(
                     selectedFile.length === 1 && selectedItem?.is_dir
@@ -395,22 +441,28 @@ export default function Items({
           {
             id: "delete",
             icon: "delete",
-            ariaLabel: "Delete",
+            ariaLabel: t("Delete"),
             disabled: selectedFile.length === 0,
             onClick: () =>
               onDelete(items.filter((item) => selectedFile.includes(item.id)).map(toContextTarget)),
           },
         ]}
+        fab={{
+          icon: "close",
+          tone: "secondary",
+          onClick: () => setSelectedFile([]),
+        }}
       />
       <NavigationBreadcrumb />
       <div className="items-toolbar-row grid sm:flex items-center justify-between">
-        <h3 className="items-folder-title md-title-large">{folderName || "Home"}</h3>
+        <h3 className="items-folder-title md-title-large">{folderName || t("Home")}</h3>
         <div className="items-view-controls flex gap-2 items-center">
           <SplitButton
             icon="sort"
             size="sm"
             variant={sortBy ? "filled" : "tonal"}
-            onPrimaryClick={cycleSortOptions} label={sortBy ?? "sort"}
+            onPrimaryClick={cycleSortOptions}
+            label={sortBy ? t(`${sortBy[0].toUpperCase()}${sortBy.slice(1)}`) : t("Sort")}
             menuIcon={descending ? "arrow_downward" : "arrow_upward"}
             onMenuClick={() => { setDescending(!descending); !sortBy && cycleSortOptions()}}
           >
@@ -421,7 +473,13 @@ export default function Items({
             variant={filterBy ? "filled" : "tonal"}
             onClick={(e) => openAnchoredMenu(e, "bottom-end")}
           >
-            {filterBy ? filterBy : "filter"}
+            {filterBy
+              ? t(
+                  filterBy === "folder"
+                    ? "Folder"
+                    : `${filterBy[0].toUpperCase()}${filterBy.slice(1)}`,
+                )
+              : t("Filter")}
           </Button>
           <ButtonGroup
             options={DISPLAY_OPTIONS}
@@ -450,14 +508,17 @@ export default function Items({
               icon="close"
               shape="icon"
               variant="text"
+              size="xs"
               onClick={() => {
                 setSelectMode(false);
                 setSelectedFile([]);
               }}
             />
-            <span>{selectedFile.length} file selected</span>
+            <span>{t("{count} items selected", { count: selectedFile.length })}</span>
             <span className="grow" />
             <Button
+              shortcut={selectedFile.length === items.length ? "ctrl + d" : "ctrl a"}
+              size="xs"
               onClick={() =>
                 selectedFile.length < items.length
                   ? setSelectedFile(items.map((f) => f.id))
@@ -465,10 +526,10 @@ export default function Items({
               }
             >
               {selectedFile.length === items.length
-                ? "Deselect All"
-                : "Select All"}
+                ? t("Deselect All")
+                : t("Select All")}
             </Button>
-            <Button onClick={invertSelection}>Invert Selection</Button>
+            <Button size="xs" onClick={invertSelection}>{t("Invert Selection")}</Button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -477,11 +538,6 @@ export default function Items({
       />
       <ScrollArea
         className="items-scroll flex flex-col gap-4 h-full overflow-x-visible min-h-0"
-
-        onContextMenu={(event) => {
-          event.preventDefault();
-          onContextMenu([], currentPath, event.clientX, event.clientY);
-        }}
       >
         <AnimatePresence initial={false}>
           {loading && (
@@ -530,7 +586,7 @@ export default function Items({
               transition={{ duration: 0.2, ease: "easeOut" }}
               className="flex items-center justify-center py-12 opacity-60 text-sm"
             >
-              Folder is empty
+              {t("Folder is empty")}
             </motion.div>
           ) : (
             <motion.div

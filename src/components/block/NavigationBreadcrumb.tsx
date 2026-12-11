@@ -10,9 +10,11 @@ import {
 } from "../expressive";
 import { fsApi, TreeNode } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
+import { usePreferences } from "../../api/preferences";
 
 export default function NavigationBreadcrumb() {
   const { breadcrumbs, navigateTo } = useNavigation();
+  const { t } = usePreferences();
   const [anchoredMenu, setAnchoredMenu] = useState<{
     open: boolean;
     rect: AnchorRect | null;
@@ -66,7 +68,7 @@ export default function NavigationBreadcrumb() {
             : [
               {
                 id: "empty",
-                label: "No subfolders",
+                label: t("No subfolders"),
                 icon: "folder_off",
                 disabled: true,
               },

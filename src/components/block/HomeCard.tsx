@@ -1,8 +1,10 @@
-import { Card, CardBody, Icon, ScrollArea, ShapeContainer } from "../expressive";
+import { Card, CardBody, Icon, ShapeContainer } from "../expressive";
 import { useNavigation } from "../../api/navigation";
+import { usePreferences } from "../../api/preferences";
 
 export default function HomeCard() {
   const { standardFolders, navigateTo } = useNavigation();
+  const { t } = usePreferences();
 
   const shortcuts = [
     { label: "Desktop", icon: "monitor", path: standardFolders?.desktop },
@@ -34,7 +36,7 @@ export default function HomeCard() {
               >
                 <Icon name={item.icon} size={24} filled />
               </ShapeContainer>
-              <p className="mt-4 text-center">{item.label}</p>
+              <p className="mt-4 text-center">{t(item.label)}</p>
             </div>
           </CardBody>
         </Card>

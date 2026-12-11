@@ -2,6 +2,7 @@ import type { MenuItem } from "../components/expressive/Menu";
 import { fsApi } from "./fs";
 import type { ItemProperties } from "./fs";
 import type { FileItem } from "./fs";
+import type { Translate } from "./preferences";
 
 export type ContextMenuTarget = {
   name: string;
@@ -20,6 +21,7 @@ export type ContextMenuActions = {
   onCut: (targets: ContextMenuTarget[]) => void;
   onDelete: (targets: ContextMenuTarget[]) => void;
   onPaste: (destination: string) => void;
+  onRefresh: () => void;
 };
 
 export async function loadContextTargetProperties(
@@ -52,10 +54,11 @@ export async function loadContextTargetProperties(
 export async function renameContextTarget(
   target: ContextMenuTarget,
   newName: string,
+  t: Translate,
 ): Promise<FileItem> {
   const trimmedName = newName.trim();
   if (!trimmedName) {
-    throw new Error("Nama tidak boleh kosong");
+    throw new Error(t("Name cannot be empty"));
   }
   return fsApi.renameItem(target.path, trimmedName);
 }
@@ -65,6 +68,7 @@ export const getContextMenuItems = (
   pasteDestination: string,
   clipboardAvailable: boolean,
   actions: ContextMenuActions,
+  t: Translate,
 ): MenuItem[] => {
   const actionableTargets = targets.filter(
     (target) => target.kind === "file" || target.kind === "folder",
@@ -77,10 +81,10 @@ export const getContextMenuItems = (
       id: "open",
       label:
         target.kind === "drive"
-          ? "Buka Drive"
+          ? t("Open Drive")
           : target.kind === "folder"
-            ? "Buka Folder"
-            : "Buka File",
+            ? t("Open Folder")
+            : t("Open File"),
       icon: "open_in_new",
       shortcut: "Enter",
       onSelect: () => actions.onOpen(target),
@@ -90,7 +94,7 @@ export const getContextMenuItems = (
   if (actionableTargets.length === 1) {
     items.push({
       id: "rename",
-      label: "Ubah Nama",
+      label: t("Rename"),
       icon: "edit",
       shortcut: "F2",
       onSelect: () => actions.onRename(actionableTargets),
@@ -102,34 +106,43 @@ export const getContextMenuItems = (
       id: "properties",
       label:
         targets.length > 1
-          ? `Properti (${targets.length} item)`
-          : "Properti",
+          ? t("Properties ({count} items)", { count: targets.length })
+          : t("Properties"),
       icon: "info",
       shortcut: targets.length === 1 ? "Ctrl + I" : undefined,
       onSelect: () => actions.onProperties(targets),
     });
   }
 
+  if (actionableTargets.length === 0) {
+    items.push({
+      id: "refresh",
+      label: t("Refresh"),
+      icon: "refresh",
+      shortcut: "F5",
+      onSelect: actions.onRefresh,
+    });
+  }
   if (actionableTargets.length > 0) {
     items.push(
       { id: "div-actions", divider: true },
       {
         id: "copy",
-        label: targets.length > 1 ? "Salin Item" : "Salin",
+        label: targets.length > 1 ? t("Copy Items") : t("Copy"),
         icon: "content_copy",
         shortcut: "Ctrl + C",
         onSelect: () => actions.onCopy(actionableTargets),
       },
       {
         id: "cut",
-        label: targets.length > 1 ? "Potong Item" : "Potong",
+        label: targets.length > 1 ? t("Cut Selected Items") : t("Cut"),
         icon: "content_cut",
         shortcut: "Ctrl + X",
         onSelect: () => actions.onCut(actionableTargets),
       },
       {
         id: "delete",
-        label: "Hapus ke Sampah",
+        label: t("Delete to Trash"),
         icon: "delete",
         shortcut: "Del",
         danger: true,
@@ -141,13 +154,12 @@ export const getContextMenuItems = (
   if (clipboardAvailable && pasteDestination) {
     const pasteIntoFolder =
       targets.length === 1 && targets[0].kind === "folder";
-    const destination =
-      pasteIntoFolder ? targets[0].path : pasteDestination;
+    const destination = pasteIntoFolder ? targets[0].path : pasteDestination;
     items.push(
       { id: "div-paste", divider: true },
       {
         id: "paste",
-        label: pasteIntoFolder ? "Tempel ke Folder" : "Tempel di Sini",
+        label: pasteIntoFolder ? t("Paste Into Folder") : t("Paste Here"),
         icon: "content_paste",
         shortcut: "Ctrl + V",
         onSelect: () => actions.onPaste(destination),

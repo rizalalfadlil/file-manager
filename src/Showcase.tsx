@@ -36,8 +36,7 @@ import type {
   CarouselAlignment,
   CarouselLayout,
 } from "./components/expressive";
-
-type PaletteId = "berry" | "sage" | "amber" | "ocean";
+import { PaletteId, usePreferences } from "./api/preferences";
 
 const PALETTE_OPTIONS: { value: PaletteId; label: string; icon: string }[] = [
   { value: "berry", label: "Berry", icon: "palette" },
@@ -150,8 +149,8 @@ const SAMPLE_ICONS = [
 ];
 
 function Showcase({close} : {close?: () => void}) {
-  const [darkMode, setDarkMode] = useState(false);
-  const [palette, setPalette] = useState<PaletteId>("berry");
+  const { themeMode, setThemeMode, palette, setPalette, t } = usePreferences();
+  const darkMode = themeMode === "dark";
   const [selectedFilters, setSelectedFilters] = useState<string[]>([
     "Material 3",
     "Spring Motion",
@@ -245,12 +244,6 @@ function Showcase({close} : {close?: () => void}) {
     setDialogOpen(true);
   };
 
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute("data-theme", darkMode ? "dark" : "light");
-    root.setAttribute("data-palette", palette);
-  }, [darkMode, palette]);
-
   const toggleFilter = (item: string) => {
     setSelectedFilters((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
@@ -283,16 +276,23 @@ function Showcase({close} : {close?: () => void}) {
 
         <div className="showcase-topbar__controls">
           <ButtonGroup
-            options={PALETTE_OPTIONS}
+            options={PALETTE_OPTIONS.map((option) => ({
+              ...option,
+              label: t(option.label),
+            }))}
             value={palette}
-            onChange={(val) => setPalette(val as PaletteId)}
+            onChange={(val) => {
+              if (val === "berry" || val === "sage" || val === "amber" || val === "ocean") {
+                setPalette(val);
+              }
+            }}
           />
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Icon name={darkMode ? "dark_mode" : "light_mode"} size={20} />
             <Switch
               checked={darkMode}
-              onChange={setDarkMode}
-              label="Toggle dark mode"
+              onChange={(checked) => setThemeMode(checked ? "dark" : "light")}
+              label={t("Toggle dark mode")}
             />
           </div>
         </div>
@@ -323,14 +323,14 @@ function Showcase({close} : {close?: () => void}) {
               shape="square"
               icon="palette"
               onClick={() =>
-                setPalette((p) =>
-                  p === "berry"
+                setPalette(
+                  palette === "berry"
                     ? "sage"
-                    : p === "sage"
-                    ? "amber"
-                    : p === "amber"
-                    ? "ocean"
-                    : "berry"
+                    : palette === "sage"
+                      ? "amber"
+                      : palette === "amber"
+                        ? "ocean"
+                        : "berry",
                 )
               }
             >
@@ -370,7 +370,10 @@ function Showcase({close} : {close?: () => void}) {
             className="md-body-medium"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            Palette aktif: <strong>{palette}</strong> ({darkMode ? "Dark" : "Light"})
+            {t("Active palette: {palette} ({theme})", {
+              palette: t(palette[0].toUpperCase() + palette.slice(1)),
+              theme: t(darkMode ? "Dark" : "Light"),
+            })}
           </span>
         </div>
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { usePreferences } from "../../api/preferences";
 
 export type ProgressVariant = "flat" | "wavy";
 
@@ -50,8 +51,9 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
   stopIndicator = true,
   animateWave = true,
   className = "",
-  "aria-label": ariaLabel = "Progress",
+  "aria-label": ariaLabel,
 }) => {
+  const { t } = usePreferences();
   const isDeterminate = typeof value === "number";
   const clamped = isDeterminate ? Math.max(0, Math.min(100, value)) : 0;
 
@@ -119,7 +121,7 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
     return (
       <div
         role="progressbar"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ?? t("Progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={isDeterminate ? clamped : undefined}
@@ -182,7 +184,7 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
   return (
     <div
       role="progressbar"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t("Progress")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={isDeterminate ? clamped : undefined}
@@ -292,8 +294,9 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
   color = "var(--md-sys-color-primary)",
   trackColor = "var(--md-sys-color-surface-container-highest)",
   className = "",
-  "aria-label": ariaLabel = "Circular progress",
+  "aria-label": ariaLabel,
 }) => {
+  const { t } = usePreferences();
   const isDeterminate = typeof value === "number";
   const clamped = isDeterminate ? Math.max(0, Math.min(100, value)) : 0;
 
@@ -365,7 +368,7 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
     return (
       <div
         role="progressbar"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ?? t("Circular progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={isDeterminate ? clamped : undefined}
@@ -421,7 +424,7 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
   return (
     <div
       role="progressbar"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t("Circular progress")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={isDeterminate ? clamped : undefined}

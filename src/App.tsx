@@ -36,16 +36,27 @@ import {
   pasteClipboard,
   undoFileOperation,
 } from "./api/fileOperations";
+import Settings from "./components/block/Settings";
+import { PreferencesProvider, usePreferences } from "./api/preferences";
 
 function AppContent() {
-  const { currentPath, navigateTo, openItem, refresh } = useNavigation();
+  const { language, t } = usePreferences();
+  const {
+    currentPath,
+    navigateTo,
+    openItem,
+    refresh,
+    goBack,
+    goForward,
+    goUp,
+  } = useNavigation();
   const [showExample, setShowExample] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogOrigin, setDialogOrigin] = useState<DialogOriginRect | null>(
     null,
   );
-  const [dialogTitle, setDialogTitle] = useState("Search Folder");
+  const [dialogTitle, setDialogTitle] = useState(t("Search Folder"));
   const [file, setFile] = useState<FileItem[]>([]);
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const [contextTargets, setContextTargets] = useState<ContextMenuTarget[]>([]);
@@ -92,6 +103,9 @@ function AppContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<FileItem[]>([]);
   const [searching, setSearching] = useState(false);
+  const [currentPage, setCurrentPage] = useState<"files" | "settings">("files");
+
+
 
   const showSnackbar = (
     message: string,
@@ -104,7 +118,20 @@ function AppContent() {
   };
 
   const formatTimestamp = (timestamp: number | null | undefined) =>
-    timestamp ? new Date(timestamp).toLocaleString() : "-";
+    timestamp
+      ? new Date(timestamp).toLocaleString(language === "id" ? "id-ID" : "en-US")
+      : "-";
+
+  const toMenuTarget = (item: FileItem): ContextMenuTarget => ({
+    name: item.name,
+    path: item.path,
+    kind: item.is_dir ? "folder" : "file",
+    type: item.type,
+    size: item.size,
+    modified: item.modified,
+  });
+
+  const getSelectedTargets = () => file.map(toMenuTarget);
 
   const openContextMenu = (
     targets: ContextMenuTarget[],
@@ -117,13 +144,37 @@ function AppContent() {
     setContextMenu({ open: true, x, y, pasteDestination });
   };
 
-  const setActionDialogOriginFromContext = () => {
-    setActionDialogOrigin({
-      left: contextMenu.x,
-      top: contextMenu.y,
-      width: 0,
-      height: 0,
-    });
+  const openRenameDialog = (targets: ContextMenuTarget[]) => {
+    if (targets.length !== 1) return;
+    setContextTargets(targets);
+    setRenameValue(targets[0].name);
+    setActionDialogOrigin(
+      contextMenu.open
+        ? {
+          left: contextMenu.x,
+          top: contextMenu.y,
+          width: 0,
+          height: 0,
+        }
+        : null,
+    );
+    setRenameOpen(true);
+  };
+
+  const openPropertiesDialog = (targets: ContextMenuTarget[]) => {
+    if (!targets.length) return;
+    setContextTargets(targets);
+    setActionDialogOrigin(
+      contextMenu.open
+        ? {
+          left: contextMenu.x,
+          top: contextMenu.y,
+          width: 0,
+          height: 0,
+        }
+        : null,
+    );
+    setPropertiesOpen(true);
   };
 
   const performOperation = async (
@@ -136,7 +187,7 @@ function AppContent() {
     ) => Promise<FileOperationUndo>,
   ) => {
     if (operationInProgress.current) {
-      showSnackbar("Operasi lain sedang berjalan", "sync");
+      showSnackbar(t("Operation already in progress"), "sync");
       return;
     }
     operationInProgress.current = true;
@@ -145,7 +196,7 @@ function AppContent() {
       open: true,
       message: progressMessage,
       progress: 0,
-      subMessage: "Menyiapkan...",
+      subMessage: t("Preparing..."),
     });
     try {
       const undo = await operation(
@@ -154,7 +205,7 @@ function AppContent() {
             open: true,
             message: progressMessage,
             progress: total ? (completed / total) * 100 : 100,
-            subMessage: `${completed} dari ${total} item`,
+            subMessage: t("{completed} of {total} items", { completed, total }),
           }),
         () => cancelOperation.current,
       );
@@ -165,31 +216,31 @@ function AppContent() {
         undo.trashIds.length === undo.expectedCount;
       const completedMessage =
         undo.kind === "delete" && !canUndo
-          ? `${successMessage} (${undo.trashIds.length}/${undo.expectedCount} item dapat dipulihkan)`
+          ? `${successMessage} (${t("{count}/{expected} items can be restored", { count: undo.trashIds.length, expected: undo.expectedCount })})`
           : successMessage;
       showSnackbar(
         completedMessage,
         icon,
-        canUndo ? "Batal" : undefined,
+        canUndo ? t("Cancel") : undefined,
         canUndo
           ? async () => {
             setProgressSnack({
               open: true,
-              message: "Mengembalikan perubahan...",
+              message: t("Restoring changes..."),
             });
             try {
               await undoFileOperation(undo);
               refresh();
               setSnackbar({
                 open: true,
-                message: "Perubahan berhasil dibatalkan",
+                message: t("Changes were undone"),
                 icon: "undo",
               });
             } catch (error) {
               refresh();
               setSnackbar({
                 open: true,
-                message: `Gagal membatalkan: ${error}`,
+                message: t("Undo failed: {error}", { error: String(error) }),
                 icon: "error",
               });
             } finally {
@@ -202,9 +253,9 @@ function AppContent() {
       setProgressSnack({ open: false, message: "" });
       refresh();
       if (error instanceof FileOperationCancelledError) {
-        showSnackbar("Operasi dibatalkan", "undo");
+        showSnackbar(t("Operation cancelled"), "undo");
       } else {
-        showSnackbar(`Operasi gagal: ${error}`, "error");
+        showSnackbar(t("Operation failed: {error}", { error: String(error) }), "error");
       }
     } finally {
       operationInProgress.current = false;
@@ -216,7 +267,7 @@ function AppContent() {
     operation: ClipboardState["operation"],
   ) => {
     if (operationInProgress.current) {
-      showSnackbar("Tunggu operasi yang sedang berjalan selesai", "sync");
+      showSnackbar(t("Wait for the current operation to finish"), "sync");
       return;
     }
     const actionableTargets = targets.filter(
@@ -233,9 +284,11 @@ function AppContent() {
       })),
     });
     showSnackbar(
-      `${actionableTargets.length} item ${operation === "copy" ? "disalin" : "dipotong"}`,
+      t(operation === "copy" ? "{count} items copied" : "{count} items cut", {
+        count: actionableTargets.length,
+      }),
       operation === "copy" ? "content_copy" : "content_cut",
-      "Batal",
+      t("Cancel"),
       async () => setClipboard(previousClipboard),
     );
   };
@@ -250,8 +303,8 @@ function AppContent() {
     const itemCount = clipboard.items.length;
     const operation = clipboard.operation;
     void performOperation(
-      operation === "copy" ? "Menyalin item..." : "Memindahkan item...",
-      `${itemCount} item berhasil ditempel`,
+      operation === "copy" ? t("Copying items...") : t("Moving items..."),
+      t("{count} items pasted successfully", { count: itemCount }),
       operation === "copy" ? "content_copy" : "content_paste",
       (reportProgress, isCancelled) => {
         return pasteClipboard(clipboard, destination, reportProgress, isCancelled)
@@ -269,8 +322,8 @@ function AppContent() {
       .map((target) => target.path);
     if (!paths.length) return;
     void performOperation(
-      "Memindahkan item ke Sampah...",
-      `${paths.length} item dipindahkan ke Sampah`,
+      t("Moving items to Trash..."),
+      t("{count} items moved to Trash", { count: paths.length }),
       "delete",
       (reportProgress, isCancelled) =>
         deleteItemsToTrash(paths, reportProgress, isCancelled),
@@ -285,28 +338,21 @@ function AppContent() {
       onOpen: (target) => {
         if (target.kind === "file") {
           fsApi.openItem(target.path).catch((error) =>
-            showSnackbar(`Gagal membuka item: ${error}`, "error"),
+            showSnackbar(t("Failed to open item: {error}", { error }), "error"),
           );
         } else {
           navigateTo(target.path);
         }
       },
-      onRename: (targets) => {
-        setContextTargets(targets);
-        setRenameValue(targets[0].name);
-        setActionDialogOriginFromContext();
-        setRenameOpen(true);
-      },
-      onProperties: (targets) => {
-        setContextTargets(targets);
-        setActionDialogOriginFromContext();
-        setPropertiesOpen(true);
-      },
+      onRename: openRenameDialog,
+      onProperties: openPropertiesDialog,
       onCopy: copyItems,
       onCut: cutItems,
       onDelete: deleteSelectedItems,
       onPaste: pasteItems,
+      onRefresh: refresh,
     },
+    t,
   );
 
   useEffect(() => {
@@ -322,7 +368,7 @@ function AppContent() {
       })
       .catch((err) => {
         if (cancelled) return;
-        showSnackbar(`Gagal memuat properti: ${err}`, "error");
+        showSnackbar(t("Failed to load properties: {error}", { error: err }), "error");
       })
       .finally(() => {
         if (!cancelled) setPropertiesLoading(false);
@@ -337,18 +383,140 @@ function AppContent() {
     if (file.length !== 1) return;
     openItem(file[0]);
   };
-  const toMenuTarget = (item: FileItem): ContextMenuTarget => ({
-    name: item.name,
-    path: item.path,
-    kind: item.is_dir ? "folder" : "file",
-    type: item.type,
-    size: item.size,
-    modified: item.modified,
-  });
   const pasteIntoCurrentSelection = () =>
     pasteItems(
       file.length === 1 && file[0].is_dir ? file[0].path : currentPath,
     );
+
+  const openSearchDialog = () => {
+    setDialogOrigin(null);
+    setDialogTitle(t("Search Folder"));
+    setSearchQuery("");
+    setSearchResults([]);
+    setDialogOpen(true);
+  };
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (
+        showExample ||
+        dialogOpen ||
+        renameOpen ||
+        propertiesOpen ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.closest('[role="menu"]') ||
+          target.isContentEditable ||
+          target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"))
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      const command = event.ctrlKey || event.metaKey;
+      const targets = contextMenu.open
+        ? contextTargets
+        : getSelectedTargets();
+      const actionableTargets = targets.filter(
+        (item) => item.kind === "file" || item.kind === "folder",
+      );
+      const pasteDestination =
+        contextMenu.open
+          ? contextTargets.length === 1 && contextTargets[0].kind === "folder"
+            ? contextTargets[0].path
+            : contextMenu.pasteDestination || currentPath
+          : file.length === 1 && file[0].is_dir
+            ? file[0].path
+            : currentPath;
+
+      if (command && key === "k") {
+        event.preventDefault();
+        openSearchDialog();
+      } else if (command && key === "c" && actionableTargets.length) {
+        event.preventDefault();
+        copyItems(actionableTargets);
+      } else if (command && key === "x" && actionableTargets.length) {
+        event.preventDefault();
+        cutItems(actionableTargets);
+      } else if (command && key === "v" && clipboard?.items.length) {
+        event.preventDefault();
+        pasteItems(pasteDestination);
+      } else if (command && key === "i" && targets.length) {
+        event.preventDefault();
+        openPropertiesDialog(targets);
+      } else if (
+        (key === "delete" || key === "del") &&
+        actionableTargets.length
+      ) {
+        event.preventDefault();
+        deleteSelectedItems(actionableTargets);
+      } else if (key === "f2" && actionableTargets.length === 1) {
+        event.preventDefault();
+        openRenameDialog(actionableTargets);
+      } else if (
+        key === "enter" &&
+        targets.length === 1 &&
+        targets[0].kind !== "location"
+      ) {
+        event.preventDefault();
+        const selected = targets[0];
+        if (selected.kind === "file") {
+          fsApi.openItem(selected.path).catch((error) =>
+            showSnackbar(t("Failed to open item: {error}", { error }), "error"),
+          );
+        } else {
+          navigateTo(selected.path);
+          setMobileSidebarOpen(false);
+        }
+      } else if (
+        key === "f5" ||
+        (command && key === "r")
+      ) {
+        event.preventDefault();
+        refresh();
+      } else if (event.altKey && key === "arrowleft") {
+        event.preventDefault();
+        goBack();
+      } else if (event.altKey && key === "arrowright") {
+        event.preventDefault();
+        goForward();
+      } else if (event.altKey && key === "arrowup") {
+        event.preventDefault();
+        goUp();
+      } else if (key === "`" && currentPath) {
+        event.preventDefault();
+        fsApi.openTerminal(currentPath).catch((error) =>
+          showSnackbar(t("Failed to open terminal: {error}", { error }), "error"),
+        );
+      } else if (key === "escape" && mobileSidebarOpen) {
+        setMobileSidebarOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [
+    showExample,
+    dialogOpen,
+    renameOpen,
+    propertiesOpen,
+    contextMenu,
+    contextTargets,
+    currentPath,
+    file,
+    clipboard,
+    mobileSidebarOpen,
+    goBack,
+    goForward,
+    goUp,
+    navigateTo,
+    refresh,
+  ]);
 
   useEffect(() => {
     if (!dialogOpen || !currentPath) return;
@@ -414,8 +582,24 @@ function AppContent() {
     return "idle";
   };
 
+  const renderPage = {
+    "files": (<Items
+      setFile={setFile}
+      onContextMenu={openContextMenu}
+      clipboardAvailable={Boolean(clipboard?.items.length)}
+      onCopy={copyItems}
+      onCut={cutItems}
+      onPaste={(destination) =>
+        pasteItems(destination ?? currentPath)
+      }
+      onDelete={deleteSelectedItems}
+      showSnackbar={showSnackbar}
+    />),
+    "settings": <Settings />
+  }
+
   return (
-    <div onContextMenu={(e) => e.preventDefault()}>
+    <div className="select-none" onContextMenu={(e) => e.preventDefault()}>
       <Search
         dialogOpen={dialogOpen}
         setDialogOpen={setDialogOpen}
@@ -440,7 +624,7 @@ function AppContent() {
         subMessage={progressSnack.subMessage}
         progress={progressSnack.progress}
         icon="sync"
-        actionLabel="Batalkan"
+        actionLabel={t("Cancel operation")}
         onAction={() => {
           cancelOperation.current = true;
         }}
@@ -452,27 +636,27 @@ function AppContent() {
         open={renameOpen}
         onClose={() => setRenameOpen(false)}
         originRect={actionDialogOrigin}
-        title={`Rename ${contextTargets[0]?.name ?? ""}`}
+        title={t("Rename {name}", { name: contextTargets[0]?.name ?? "" })}
         actions={
           <>
             <Button
               onClick={() => {
                 if (contextTargets.length !== 1) return;
-                renameContextTarget(contextTargets[0], renameValue)
+                renameContextTarget(contextTargets[0], renameValue, t)
                   .then(() => {
                     setRenameOpen(false);
                     refresh();
-                    showSnackbar("Nama item berhasil diubah", "edit");
+                    showSnackbar(t("Item renamed successfully"), "edit");
                   })
                   .catch((error) =>
-                    showSnackbar(`Gagal mengubah nama: ${error}`, "error"),
+                    showSnackbar(t("Failed to rename: {error}", { error }), "error"),
                   );
               }}
             >
-              Rename
+              {t("Rename")}
             </Button>
             <Button variant="text" onClick={() => setRenameOpen(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
           </>
         }
@@ -490,11 +674,11 @@ function AppContent() {
         originRect={actionDialogOrigin}
         title={
           contextTargets.length > 1
-            ? `Properties (${contextTargets.length} items)`
-            : `${contextTargets[0]?.name ?? ""} Properties`
+            ? t("Properties ({count} items)", { count: contextTargets.length })
+            : t("{name} Properties", { name: contextTargets[0]?.name ?? "" })
         }
         maxWidth={720}
-        actions={<Button onClick={() => setPropertiesOpen(false)}>OK</Button>}
+        actions={<Button onClick={() => setPropertiesOpen(false)}>{t("OK")}</Button>}
       >
         {propertiesLoading ? (
           <LinearProgress />
@@ -518,43 +702,47 @@ function AppContent() {
                     <table className="w-full text-sm">
                       <tbody>
                         <tr>
-                          <td className="font-semibold pr-4 py-1">Name</td>
+                          <td className="font-semibold pr-4 py-1">{t("Name")}</td>
                           <td className="break-all">{item.properties.name}</td>
                         </tr>
                         <tr>
-                          <td className="font-semibold pr-4 py-1">Path</td>
+                          <td className="font-semibold pr-4 py-1">{t("Path")}</td>
                           <td className="break-all">{item.properties.path}</td>
                         </tr>
                         <tr>
-                          <td className="font-semibold pr-4 py-1">Type</td>
+                          <td className="font-semibold pr-4 py-1">{t("Type")}</td>
                           <td>
-                            {item.properties.type}
+                            {t(
+                              item.properties.type === "folder"
+                                ? "Folder"
+                                : `${item.properties.type[0]?.toUpperCase() ?? ""}${item.properties.type.slice(1)}`,
+                            )}
                             {item.properties.extension
                               ? ` (.${item.properties.extension})`
                               : ""}
                           </td>
                         </tr>
                         <tr>
-                          <td className="font-semibold pr-4 py-1">Size</td>
+                          <td className="font-semibold pr-4 py-1">{t("Size")}</td>
                           <td>
                             {item.properties.is_dir
-                              ? `${item.properties.item_count ?? 0} items`
+                              ? t("{count} items", { count: item.properties.item_count ?? 0 })
                               : formatBytes(item.properties.size)}
                           </td>
                         </tr>
                         <tr>
-                          <td className="font-semibold pr-4 py-1">Created</td>
+                          <td className="font-semibold pr-4 py-1">{t("Created")}</td>
                           <td>{formatTimestamp(item.properties.created)}</td>
                         </tr>
                         <tr>
                           <td className="font-semibold pr-4 py-1">
-                            Last Modified
+                            {t("Last Modified")}
                           </td>
                           <td>{formatTimestamp(item.properties.modified)}</td>
                         </tr>
                         <tr>
                           <td className="font-semibold pr-4 py-1">
-                            Permissions
+                            {t("Permissions")}
                           </td>
                           <td>{item.properties.permissions || "-"}</td>
                         </tr>
@@ -589,7 +777,7 @@ function AppContent() {
             <button
               type="button"
               className={`mobile-sidebar-scrim ${mobileSidebarOpen ? "is-open" : ""}`}
-              aria-label="Close navigation menu"
+              aria-label={t("Close navigation menu")}
               aria-hidden={!mobileSidebarOpen}
               tabIndex={mobileSidebarOpen ? 0 : -1}
               onClick={() => setMobileSidebarOpen(false)}
@@ -597,7 +785,8 @@ function AppContent() {
             <Sidebar
               mobileOpen={mobileSidebarOpen}
               onCloseMobile={() => setMobileSidebarOpen(false)}
-              openSettings={() => setShowExample(true)}
+              openSettings={() => setCurrentPage("settings")}
+              returnHome={() => setCurrentPage("files")}
               state={state()}
               clipboard={clipboard}
               selectedItems={file}
@@ -620,45 +809,44 @@ function AppContent() {
                   shape="icon"
                   variant="tonal"
                   size="lg"
-                  aria-label="Open navigation menu"
+                  aria-label={t("Open navigation menu")}
                   onClick={() => setMobileSidebarOpen(true)}
                 />
                 <Button
-                  icon="Search"
+                  icon="search"
                   size="lg"
                   align="start"
                   variant="tonal"
                   className="app-search-button grow"
-                  onClick={(e) => openDialogFrom(e, "Search Folder")}
+                  shortcut="ctrl + k"
+                  onClick={(e) => openDialogFrom(e, t("Search Folder"))}
                 >
-                  Search this folder
+                  {t("Search this folder")}
                 </Button>
                 <Button
                   className="app-terminal-button"
                   icon="terminal"
                   size="lg"
                   align="start"
-                  onClick={() => currentPath && fsApi.openTerminal(currentPath)}
+                  shortcut="`"
+                  onClick={() =>
+                    currentPath &&
+                    fsApi.openTerminal(currentPath).catch((error) =>
+                      showSnackbar(
+                        t("Failed to open terminal: {error}", { error }),
+                        "error",
+                      ),
+                    )
+                  }
                 >
-                  terminal
+                  {t("Terminal")}
                 </Button>
               </header>
               <main
                 className="section grow overflow-hidden app-file-panel"
                 style={{ backgroundColor: "var(--md-sys-color-background)" }}
               >
-                <Items
-                  setFile={setFile}
-                  onContextMenu={openContextMenu}
-                  clipboardAvailable={Boolean(clipboard?.items.length)}
-                  onCopy={copyItems}
-                  onCut={cutItems}
-                  onPaste={(destination) =>
-                    pasteItems(destination ?? currentPath)
-                  }
-                  onDelete={deleteSelectedItems}
-                  showSnackbar={showSnackbar}
-                />
+                {renderPage[currentPage]}
               </main>
             </div>
           </div>
@@ -670,8 +858,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <NavigationProvider>
-      <AppContent />
-    </NavigationProvider>
+    <PreferencesProvider>
+      <NavigationProvider>
+        <AppContent />
+      </NavigationProvider>
+    </PreferencesProvider>
   );
 }

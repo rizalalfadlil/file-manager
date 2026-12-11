@@ -15,11 +15,13 @@ import { useNavigation } from "../../api/navigation";
 import DirectoryTree from "./DirectoryTree";
 import NavigationArrow from "./NavigationArrow";
 import { ContextMenuTarget } from "../../api/menu";
+import { usePreferences } from "../../api/preferences";
 
 type SidebarProps = {
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   openSettings?: () => void;
+  returnHome?: () => void;
   state: string;
   clipboard: ClipboardState | null;
   selectedItems: FileItem[];
@@ -35,12 +37,10 @@ export default function Sidebar({
   mobileOpen = false,
   onCloseMobile,
   openSettings,
+  returnHome,
   state,
-  clipboard,
-  selectedItems,
   onCutSelected,
   onCopySelected,
-  onDeleteSelected,
   onPaste,
   onOpenSelected,
   onContextMenu,
@@ -51,9 +51,11 @@ export default function Sidebar({
     currentPath,
     navigateTo,
   } = useNavigation();
+  const { t } = usePreferences();
   const [expandTree, setExpandTree] = useState(false);
   const onNavigate = (path: string) => {
     navigateTo(path);
+    returnHome && returnHome();
     onCloseMobile?.();
   };
 
@@ -121,12 +123,12 @@ export default function Sidebar({
   return (
     <aside className={`section sidebar w-72 ${mobileOpen ? "is-mobile-open" : ""}`}>
       <div className="sidebar-mobile-header">
-        <span className="md-title-medium">Navigation</span>
+        <span className="md-title-medium">{t("Navigation")}</span>
         <Button
           icon="close"
           shape="icon"
           variant="text"
-          aria-label="Close navigation menu"
+          aria-label={t("Close navigation menu")}
           onClick={onCloseMobile}
         />
       </div>
@@ -137,7 +139,7 @@ export default function Sidebar({
         variant="filled"
         onClick={currentButton.action}
       >
-        {currentButton.label}
+        {t(currentButton.label)}
       </Button>
       <NavigationArrow/>
       <AnimatePresence initial={false}>
@@ -150,7 +152,7 @@ export default function Sidebar({
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="flex flex-col overflow-hidden"
           >
-            <p className="text-lg uppercase">Shortcut</p>
+            <p className="text-lg uppercase">{t("Shortcut")}</p>
             <Button
               align="start"
               icon="home"
@@ -161,10 +163,10 @@ export default function Sidebar({
                 standardFolders?.home && onNavigate(standardFolders.home)
               }
             >
-              Home
+              {t("Home")}
             </Button>
             <Button align="start" icon="history" variant="text" size="lg">
-              Recent
+              {t("Recent")}
             </Button>
             <Button
               align="start"
@@ -173,7 +175,7 @@ export default function Sidebar({
               variant="text"
               size="lg"
             >
-              Trash
+              {t("Trash")}
             </Button>
             <Button
               align="start"
@@ -182,24 +184,24 @@ export default function Sidebar({
               size="lg"
               onClick={openSettings}
             >
-              Settings
+              {t("Settings")}
             </Button>
           </motion.section>
         )}
       </AnimatePresence>
       <section className="sidebar-tree-section min-h-0 grow text-start w-full flex flex-col">
         <span className="sidebar-section-heading flex items-center gap-2">
-          <p className="md-label-large grow">DIRECTORIES</p>
+          <p className="md-label-large grow">{t("DIRECTORIES")}</p>
           <Button
             icon={expandTree ? "unfold_less" : "unfold_more"}
             shape="icon"
             variant="text"
             size="sm"
             aria-label={
-              expandTree ? "Collapse directory tree" : "Expand directory tree"
+              t(expandTree ? "Collapse directory tree" : "Expand directory tree")
             }
             title={
-              expandTree ? "Collapse directory tree" : "Expand directory tree"
+              t(expandTree ? "Collapse directory tree" : "Expand directory tree")
             }
             onClick={() => setExpandTree(!expandTree)}
           />
@@ -216,7 +218,7 @@ export default function Sidebar({
         </ScrollArea>
       </section>
       <section className="space-y-2">
-        <p className="text-lg uppercase">Storages</p>
+        <p className="text-lg uppercase">{t("Storages")}</p>
         <AnimatePresence initial={false}>
           {primaryDrive && (
             <motion.div
@@ -265,7 +267,7 @@ export default function Sidebar({
                           <LinearProgress value={pct} />
                           <p className="text-xs">
                             {formatBytes(primaryDrive.used_space)} /{" "}
-                            {formatBytes(primaryDrive.total_space)} Used ({pct}%)
+                            {formatBytes(primaryDrive.total_space)} {t("Used")} ({pct}%)
                           </p>
                         </>
                       );

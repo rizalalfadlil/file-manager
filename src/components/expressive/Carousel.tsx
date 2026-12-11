@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
+import { usePreferences } from "../../api/preferences";
 
 export type CarouselLayout =
   | "multi-browse"
@@ -31,9 +32,10 @@ export const Carousel: React.FC<CarouselProps> = ({
   items,
   layout = "multi-browse",
   alignment = "start",
-  ariaLabel = "Carousel",
+  ariaLabel,
   className = "",
 }) => {
+  const { t } = usePreferences();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const effectiveAlignment =
@@ -124,15 +126,15 @@ export const Carousel: React.FC<CarouselProps> = ({
     <section
       className={`md-carousel md-carousel--${layout} md-carousel--align-${effectiveAlignment} ${className}`}
       role="region"
-      aria-roledescription="carousel"
-      aria-label={ariaLabel}
+      aria-roledescription={t("carousel")}
+      aria-label={ariaLabel ?? t("Carousel")}
     >
       <div className="md-carousel__controls">
         <Button
           shape="icon"
           variant="tonal"
           icon="arrow_back"
-          aria-label="Previous slide"
+          aria-label={t("Previous slide")}
           disabled={activeIndex === 0}
           onClick={() => scrollToIndex(activeIndex - 1)}
         />
@@ -140,7 +142,7 @@ export const Carousel: React.FC<CarouselProps> = ({
           shape="icon"
           variant="tonal"
           icon="arrow_forward"
-          aria-label="Next slide"
+          aria-label={t("Next slide")}
           disabled={activeIndex === items.length - 1}
           onClick={() => scrollToIndex(activeIndex + 1)}
         />
@@ -149,7 +151,7 @@ export const Carousel: React.FC<CarouselProps> = ({
         ref={viewportRef}
         className="md-carousel__viewport"
         role="group"
-        aria-label="Slides"
+        aria-label={t("Slides")}
         tabIndex={0}
         onScroll={updateCarouselState}
         onKeyDown={handleKeyDown}
@@ -159,8 +161,19 @@ export const Carousel: React.FC<CarouselProps> = ({
             key={item.id ?? `${item.label ?? "slide"}-${index}`}
             className="md-carousel__slide"
             role="group"
-            aria-roledescription="slide"
-            aria-label={`${index + 1} of ${items.length}${item.label ? `: ${item.label}` : ""}`}
+            aria-roledescription={t("slide")}
+            aria-label={
+              item.label
+                ? t("Slide {index} of {total}: {label}", {
+                    index: index + 1,
+                    total: items.length,
+                    label: item.label,
+                  })
+                : t("Slide {index} of {total}", {
+                    index: index + 1,
+                    total: items.length,
+                  })
+            }
           >
             <div
               className="md-carousel__item"
@@ -180,13 +193,20 @@ export const Carousel: React.FC<CarouselProps> = ({
           </div>
         ))}
       </div>
-      <div className="md-carousel__indicators" aria-label="Choose slide">
+      <div className="md-carousel__indicators" aria-label={t("Choose slide")}>
         {items.map((item, index) => (
           <button
             key={item.id ?? `${item.label ?? "slide"}-${index}`}
             type="button"
             className="md-carousel__indicator"
-            aria-label={`Go to slide ${index + 1}${item.label ? `: ${item.label}` : ""}`}
+            aria-label={
+              item.label
+                ? t("Go to slide {index}: {label}", {
+                    index: index + 1,
+                    label: item.label,
+                  })
+                : t("Go to slide {index}", { index: index + 1 })
+            }
             aria-pressed={index === activeIndex}
             onClick={() => scrollToIndex(index)}
           />

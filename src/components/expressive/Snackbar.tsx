@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "./Icon";
 import { CircularProgress } from "./ProgressIndicator";
+import { usePreferences } from "../../api/preferences";
 
 export interface SnackbarProps {
   open: boolean;
@@ -23,6 +24,7 @@ export const Snackbar: React.FC<SnackbarProps> = ({
   onClose,
   duration = 4000,
 }) => {
+  const { t } = usePreferences();
   useEffect(() => {
     if (!open || duration <= 0) return;
     const timer = window.setTimeout(onClose, duration);
@@ -64,7 +66,7 @@ export const Snackbar: React.FC<SnackbarProps> = ({
               type="button"
               className="md-snackbar__close"
               onClick={onClose}
-              aria-label="Tutup notifikasi"
+              aria-label={t("Close notification")}
             >
               <Icon name="close" size={18} />
             </button>
@@ -100,6 +102,7 @@ export const ProgressSnackbar: React.FC<ProgressSnackbarProps> = ({
   onClose,
   bottomOffset = 24,
 }) => {
+  const { t } = usePreferences();
   if (typeof document === "undefined") return null;
 
   const isDone = typeof progress === "number" && progress >= 100;
@@ -167,7 +170,7 @@ export const ProgressSnackbar: React.FC<ProgressSnackbarProps> = ({
                 type="button"
                 className="md-snackbar__close"
                 onClick={onClose}
-                aria-label="Tutup progres"
+                aria-label={t("Close progress")}
               >
                 <Icon name="close" size={18} />
               </button>

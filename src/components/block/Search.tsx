@@ -1,8 +1,10 @@
 import React from 'react'
 import { Button, Dialog, LoadingIndicator, ScrollArea, TextField } from '../expressive';
 import { fsApi } from '../../api/fs';
+import { usePreferences } from '../../api/preferences';
 
 export default function Search({ dialogOpen, setDialogOpen, dialogOrigin, dialogTitle, searchQuery, setSearchQuery, searchResults, searching, navigateTo }: { dialogOpen: boolean, setDialogOpen: React.Dispatch<React.SetStateAction<boolean>>, dialogOrigin: any, dialogTitle: string, searchQuery: string, setSearchQuery: React.Dispatch<React.SetStateAction<string>>, searchResults: any[], searching: boolean, navigateTo: (path: string) => void }) {
+  const { t } = usePreferences();
 
   return (
     <Dialog
@@ -13,7 +15,7 @@ export default function Search({ dialogOpen, setDialogOpen, dialogOrigin, dialog
       title={dialogTitle}
       actions={
         <Button variant="text" onClick={() => setDialogOpen(false)}>
-          Tutup
+          {t("Close")}
         </Button>
       }
     >
@@ -27,14 +29,14 @@ export default function Search({ dialogOpen, setDialogOpen, dialogOrigin, dialog
         {searching ? (
           <div className="h-[50dvh] mt-auto flex flex-col gap-4 items-center justify-center opacity-70">
             <LoadingIndicator contained/>
-            <span>Searching...</span>
+            <span>{t("Searching...")}</span>
           </div>
         ) : searchResults.length === 0 ? (
             <div className="h-[50dvh] mt-auto flex flex-col gap-4 items-center justify-center opacity-70">
             <span>
               {searchQuery.trim()
-                ? "No matching items found"
-                : "Type to search in current folder"}
+                ? t("No matching items found")
+                : t("Type to search in current folder")}
             </span>
           </div>
         ) : (

@@ -5,7 +5,7 @@ export type TooltipPlacement = "top" | "bottom" | "left" | "right";
 
 export interface TooltipProps {
   /** Simple text or rich title */
-  content: string;
+  content: string | React.ReactNode;
   /** Optional supporting text turns this into an M3 Rich Tooltip */
   supportingText?: string;
   placement?: TooltipPlacement;

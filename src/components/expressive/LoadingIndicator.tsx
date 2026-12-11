@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ExpressiveShape, ExpressiveShapeName } from "./Shapes";
+import { usePreferences } from "../../api/preferences";
 
 const MORPH_SEQUENCE: ExpressiveShapeName[] = [
   "cookie-4",
@@ -24,6 +25,7 @@ export const LoadingIndicator: React.FC<LoadingIndicatorProps> = ({
   contained = false,
 }) => {
   const [step, setStep] = useState(0);
+  const { t } = usePreferences();
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -38,7 +40,7 @@ export const LoadingIndicator: React.FC<LoadingIndicatorProps> = ({
   return (
     <div
       role="progressbar"
-      aria-label="Loading"
+      aria-label={t("Loading")}
       style={{
         width: contained ? size + 20 : size,
         height: contained ? size + 20 : size,

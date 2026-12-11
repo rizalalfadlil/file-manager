@@ -1,0 +1,75 @@
+.settings-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: clamp(12px, 2vw, 22px);
+  padding: clamp(16px, 2.5vw, 24px);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.settings-theme-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    var(--settings-swatch-accent) 50%,
+    var(--settings-swatch-surface) 50%
+  );
+  cursor: pointer;
+  transition:
+    transform 180ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.settings-theme-swatch:hover {
+  transform: scale(1.035);
+}
+
+.settings-theme-swatch:focus-visible,
+.settings-theme-swatch.is-selected {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: 4px;
+}
+
+.settings-theme-swatch--berry {
+  --settings-swatch-accent: #6750a4;
+  --settings-swatch-light: #fef7ff;
+  --settings-swatch-dark: #141218;
+}
+
+.settings-theme-swatch--sage {
+  --settings-swatch-accent: #2d6a4f;
+  --settings-swatch-light: #f5fbf6;
+  --settings-swatch-dark: #0f1511;
+}
+
+.settings-theme-swatch--amber {
+  --settings-swatch-accent: #9a4522;
+  --settings-swatch-light: #fff8f6;
+  --settings-swatch-dark: #1a110e;
+}
+
+.settings-theme-swatch--ocean {
+  --settings-swatch-accent: #0061a4;
+  --settings-swatch-light: #f8f9ff;
+  --settings-swatch-dark: #111318;
+}
+
+.settings-theme-swatch--light {
+  --settings-swatch-surface: var(--settings-swatch-light);
+}
+
+.settings-theme-swatch--dark {
+  --settings-swatch-surface: var(--settings-swatch-dark);
+}
+
+@media (max-width: 640px) {
+  .settings-theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

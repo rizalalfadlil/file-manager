@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon } from "./Icon";
+import { usePreferences } from "../../api/preferences";
 
 export type ButtonVariant = "filled" | "tonal" | "elevated" | "outlined" | "text";
 export type ButtonSize = "xs" | "sm" | "md" | "lg" | "xl";
@@ -15,6 +16,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   trailingProp?: React.ReactNode;
   trailingIcon?: string;
   iconFilled?: boolean;
+  shortcut?: string;
 }
 
 const ICON_SIZE_MAP: Record<ButtonSize, number> = {
@@ -35,6 +37,7 @@ export const Button: React.FC<ButtonProps> = ({
   iconFilled = false,
   className = "",
   children,
+  shortcut,
   align = "center",
   ...rest
 }) => {
@@ -47,7 +50,7 @@ export const Button: React.FC<ButtonProps> = ({
     >
       {icon && <Icon name={icon} size={iconSize} filled={iconFilled} />}
       {shape !== "icon" && children}
-      {shape !== "icon" && (trailingProp || trailingIcon) && <span className="grow"></span>}
+      {shape !== "icon" && (trailingProp || trailingIcon || shortcut) && <span className="grow text-end font-mono font-thin">{shortcut}</span>}
       {trailingProp && shape !== "icon" && trailingProp}
       {trailingIcon && shape !== "icon" && <Icon name={trailingIcon} size={iconSize} filled={iconFilled} />}
     </button>
@@ -73,6 +76,7 @@ export const SplitButton: React.FC<SplitButtonProps> = ({
   onPrimaryClick,
   onMenuClick,
 }) => {
+  const { t } = usePreferences();
   return (
     <div className="md-split-btn">
       <Button variant={variant} size={size} icon={icon} onClick={onPrimaryClick}>
@@ -82,7 +86,7 @@ export const SplitButton: React.FC<SplitButtonProps> = ({
         variant={variant}
         size={size}
         icon={menuIcon}
-        aria-label="More options"
+        aria-label={t("More options")}
         onClick={onMenuClick}
       />
     </div>
@@ -92,6 +96,7 @@ export const SplitButton: React.FC<SplitButtonProps> = ({
 export interface ButtonGroupOption {
   value: string;
   label?: string;
+  ariaLabel?: string;
   icon?: string;
 }
 
@@ -120,6 +125,7 @@ export const ButtonGroup: React.FC<ButtonGroupProps> = ({
             }}
             onClick={() => onChange(opt.value)}
             aria-pressed={selected}
+            aria-label={opt.ariaLabel ?? opt.label}
           >
             {opt.icon && <Icon name={opt.icon} size={18} filled={selected} />}
             {opt.label && <span>{opt.label}</span>}

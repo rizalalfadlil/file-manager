@@ -4,6 +4,7 @@ import { Icon } from "../expressive";
 import { fsApi, TreeNode } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
 import { ContextMenuTarget } from "../../api/menu";
+import { usePreferences } from "../../api/preferences";
 
 type DirectoryTreeProps = {
   expandTree: boolean;
@@ -23,6 +24,7 @@ function TreeBranchItem({
   onContextMenu: (target: ContextMenuTarget, x: number, y: number) => void;
   defaultIcon?: string;
 }) {
+  const { t } = usePreferences();
   const [expanded, setExpanded] = useState(false);
   const [children, setChildren] = useState<TreeNode[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -74,7 +76,10 @@ function TreeBranchItem({
             className="sidebar-tree__disclosure inline-flex items-center"
             onClick={toggleExpand}
             role="button"
-            aria-label={`${expanded ? "Collapse" : "Expand"} ${node.name}`}
+            aria-label={t(
+              expanded ? "Collapse {name}" : "Expand {name}",
+              { name: node.name },
+            )}
             aria-expanded={expanded}
             animate={{ rotate: expanded ? 90 : 0 }}
             transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
@@ -95,7 +100,7 @@ function TreeBranchItem({
           >
             {loading && (
               <div className="sidebar-tree__item opacity-60">
-                <span className="text-xs">Loading...</span>
+                <span className="text-xs">{t("Loading...")}</span>
               </div>
             )}
             {children?.map((child) => (
@@ -120,6 +125,7 @@ export default function DirectoryTree({
 }: DirectoryTreeProps) {
   const { currentPath, standardFolders, drives, navigateTo: onNavigate } =
     useNavigation();
+  const { t } = usePreferences();
   const [pcExpanded, setPcExpanded] = useState(true);
 
   useEffect(() => {
@@ -129,16 +135,16 @@ export default function DirectoryTree({
   }, [expandTree]);
 
   const pinnedFolders: { label: string; path: string; icon: string }[] = [
-    { label: "Desktop", path: standardFolders?.desktop ?? "", icon: "desktop_windows" },
-    { label: "Documents", path: standardFolders?.documents ?? "", icon: "folder" },
-    { label: "Downloads", path: standardFolders?.downloads ?? "", icon: "download" },
-    { label: "Pictures", path: standardFolders?.pictures ?? "", icon: "image" },
-    { label: "Videos", path: standardFolders?.videos ?? "", icon: "video_file" },
-    { label: "Music", path: standardFolders?.music ?? "", icon: "audio_file" },
+    { label: t("Desktop"), path: standardFolders?.desktop ?? "", icon: "desktop_windows" },
+    { label: t("Documents"), path: standardFolders?.documents ?? "", icon: "folder" },
+    { label: t("Downloads"), path: standardFolders?.downloads ?? "", icon: "download" },
+    { label: t("Pictures"), path: standardFolders?.pictures ?? "", icon: "image" },
+    { label: t("Videos"), path: standardFolders?.videos ?? "", icon: "video_file" },
+    { label: t("Music"), path: standardFolders?.music ?? "", icon: "audio_file" },
   ].filter((f) => Boolean(f.path));
 
   return (
-    <nav className="sidebar-tree" aria-label="Directory tree">
+    <nav className="sidebar-tree" aria-label={t("Directory tree")}>
       {pinnedFolders.length > 0 && (
         <div className="mb-2">
           {pinnedFolders.map((folder) => (
@@ -165,7 +171,7 @@ export default function DirectoryTree({
         aria-expanded={pcExpanded}
       >
         <Icon name="computer" size={18} />
-        <span>This PC</span>
+        <span>{t("This PC")}</span>
         <motion.span
           className="sidebar-tree__disclosure inline-flex items-center"
           animate={{ rotate: pcExpanded ? 90 : 0 }}

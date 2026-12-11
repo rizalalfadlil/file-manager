@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon } from "./Icon";
+import { usePreferences } from "../../api/preferences";
 
 export interface ChipProps {
   label: string;
@@ -20,6 +21,7 @@ export const Chip: React.FC<ChipProps> = ({
   onClick,
   onRemove,
 }) => {
+  const { t } = usePreferences();
   const showCheck = variant === "filter" && selected;
 
   return (
@@ -49,7 +51,7 @@ export const Chip: React.FC<ChipProps> = ({
             e.stopPropagation();
             onRemove();
           }}
-          aria-label={`Remove ${label}`}
+          aria-label={t("Remove {name}", { name: label })}
         >
           <Icon name="close" size={15} />
         </button>
