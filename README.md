@@ -9,11 +9,7 @@ This template should help get you started developing with Tauri, React and Types
 
 ## to do :
 ### Basic Features 
-- drag to move files
-- drag to select
-- copy/move/drag to/from outside app
-- optimize
-- system color pallete (material you)
 - cleanup & trash page
+- pinned files
 ### Additional Features
 - Browse Archive Files

@@ -165,8 +165,8 @@ export default function Sidebar({
             >
               {t("Home")}
             </Button>
-            <Button align="start" icon="history" variant="text" size="lg">
-              {t("Recent")}
+            <Button align="start" icon="bookmark" variant="text" size="lg">
+              {t("Bookmark")}
             </Button>
             <Button
               align="start"

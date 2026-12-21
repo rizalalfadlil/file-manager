@@ -10,6 +10,7 @@ export default function Settings() {
         setThemeMode,
         palette,
         setPalette,
+        systemThemeMode,
         t,
     } = usePreferences();
 
@@ -22,11 +23,17 @@ export default function Settings() {
         { value: "sage", label: t("Sage") },
         { value: "amber", label: t("Amber") },
         { value: "ocean", label: t("Ocean") },
+        { value: "crimson", label: t("Crimson") },
+        { value: "teal", label: t("Teal") },
+        { value: "indigo", label: t("Indigo") },
+        { value: "rose", label: t("Rose") },
     ] as const;
     const themeChoices = [
         ...palettes.map((item) => ({ ...item, mode: "light" as const })),
         ...palettes.map((item) => ({ ...item, mode: "dark" as const })),
     ];
+
+    const isSystemSelected = themeMode === "system" && palette === "system";
 
     return (
         <div className="settings-page flex flex-col gap-6 overflow-y-auto p-4 sm:p-8">
@@ -57,19 +64,24 @@ export default function Settings() {
             <section className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-4">
                     <h2 className="md-title-large">{t("Theme")}</h2>
-                    <Button
-                        icon="computer"
-                        variant={themeMode === "system" ? "filled" : "text"}
-                        aria-pressed={themeMode === "system"}
-                        onClick={() => setThemeMode("system")}
-                    >
-                        {t("System")}
-                    </Button>
                 </div>
                 <p className="md-body-medium opacity-70">
                     {t("Choose how the app looks")}
                 </p>
-                <div className="grid grid-cols-8 gap-8 p-8 content-center" style={{ backgroundColor: "var(--md-sys-color-surface-container-high)", borderRadius:"var(--md-sys-shape-corner-large)" }}>
+                <div className="grid grid-cols-5 sm:grid-cols-9 gap-4 sm:gap-6 p-6 content-center" style={{ backgroundColor: "var(--md-sys-color-surface-container-high)", borderRadius:"var(--md-sys-shape-corner-large)" }}>
+                    <Tooltip content={t("System")}>
+                        <button
+                            type="button"
+                            className={`settings-theme-swatch settings-theme-swatch--system settings-theme-swatch--${systemThemeMode}${isSystemSelected ? " is-selected" : ""}`}
+                            aria-label={t("System")}
+                            aria-pressed={isSystemSelected}
+                            title={t("System")}
+                            onClick={() => {
+                                setPalette("system");
+                                setThemeMode("system");
+                            }}
+                        />
+                    </Tooltip>
                     {themeChoices.map((choice) => {
                         const selected =
                             palette === choice.value && themeMode === choice.mode;
@@ -78,9 +90,8 @@ export default function Settings() {
                             theme: t(choice.mode === "light" ? "Light" : "Dark"),
                         });
                         return (
-                            <Tooltip content={`${choice.label} ${choice.mode}`}>
+                            <Tooltip key={`${choice.mode}-${choice.value}`} content={`${choice.label} (${t(choice.mode === "light" ? "Light" : "Dark")})`}>
                                 <button
-                                    key={`${choice.mode}-${choice.value}`}
                                     type="button"
                                     className={`settings-theme-swatch settings-theme-swatch--${choice.value} settings-theme-swatch--${choice.mode}${selected ? " is-selected" : ""}`}
                                     aria-label={label}

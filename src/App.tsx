@@ -36,6 +36,8 @@ import {
   pasteClipboard,
   undoFileOperation,
 } from "./api/fileOperations";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { DragDropProvider, DropMode, isInvalidDropTarget } from "./api/dragDrop";
 import Settings from "./components/block/Settings";
 import { PreferencesProvider, usePreferences } from "./api/preferences";
 
@@ -99,6 +101,11 @@ function AppContent() {
   }>({ open: false, message: "" });
   const operationInProgress = useRef(false);
   const cancelOperation = useRef(false);
+  const lastWrittenClipboardKey = useRef<string>("");
+  const currentPathRef = useRef<string>(currentPath);
+  currentPathRef.current = currentPath;
+  const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
+  const [draggingPaths, setDraggingPaths] = useState<string[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<FileItem[]>([]);
@@ -275,6 +282,9 @@ function AppContent() {
     );
     if (!actionableTargets.length) return;
     const previousClipboard = clipboard;
+    const paths = actionableTargets.map((target) => target.path);
+    lastWrittenClipboardKey.current = paths.join("|");
+    fsApi.writeClipboardFiles(paths).catch(() => {});
     setClipboard({
       operation,
       items: actionableTargets.map((target) => ({
@@ -298,23 +308,133 @@ function AppContent() {
   const cutItems = (targets: ContextMenuTarget[]) =>
     setClipboardOperation(targets, "cut");
 
-  const pasteItems = (destination: string) => {
-    if (!clipboard) return;
-    const itemCount = clipboard.items.length;
-    const operation = clipboard.operation;
+  const pasteItems = (
+    destination: string,
+    overrideClipboard?: ClipboardState,
+  ) => {
+    const activeClipboard = overrideClipboard ?? clipboard;
+    if (!activeClipboard) return;
+    const itemCount = activeClipboard.items.length;
+    const operation = activeClipboard.operation;
     void performOperation(
       operation === "copy" ? t("Copying items...") : t("Moving items..."),
       t("{count} items pasted successfully", { count: itemCount }),
       operation === "copy" ? "content_copy" : "content_paste",
       (reportProgress, isCancelled) => {
-        return pasteClipboard(clipboard, destination, reportProgress, isCancelled)
+        return pasteClipboard(activeClipboard, destination, reportProgress, isCancelled)
           .then((undo) => {
-            if (operation === "cut") setClipboard(null);
+            if (operation === "cut" && !overrideClipboard) setClipboard(null);
             return undo;
           });
       },
     );
   };
+
+  const syncSystemClipboardToApp = async (): Promise<ClipboardState | null> => {
+    try {
+      const files = await fsApi.readClipboardFiles();
+      if (!files.length) return null;
+      const key = files.join("|");
+      if (key !== lastWrittenClipboardKey.current) {
+        const externalClip: ClipboardState = {
+          operation: "copy",
+          items: files.map((p) => ({
+            path: p,
+            name: p.split(/[\\/]/).pop() || p,
+            is_dir: false,
+          })),
+        };
+        setClipboard(externalClip);
+        lastWrittenClipboardKey.current = key;
+        return externalClip;
+      }
+    } catch {
+      // Ignore system clipboard read failures
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    const onFocus = () => {
+      void syncSystemClipboardToApp();
+    };
+    window.addEventListener("focus", onFocus);
+    void syncSystemClipboardToApp();
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
+  const handleDropFiles = (
+    sources: string[],
+    destinationDir: string,
+    mode: DropMode,
+  ) => {
+    if (!sources.length || !destinationDir) return;
+    if (isInvalidDropTarget(sources, destinationDir)) {
+      showSnackbar(t("Cannot drop a folder into itself"), "error");
+      return;
+    }
+    const dropClipboard: ClipboardState = {
+      operation: mode === "copy" ? "copy" : "cut",
+      items: sources.map((p) => ({
+        path: p,
+        name: p.split(/[\\/]/).pop() || p,
+        is_dir: false,
+      })),
+    };
+    void performOperation(
+      mode === "copy" ? t("Copying items...") : t("Moving items..."),
+      mode === "copy"
+        ? t("{count} items copied", { count: sources.length })
+        : t("{count} items moved", { count: sources.length }),
+      mode === "copy" ? "content_copy" : "drive_file_move",
+      (reportProgress, isCancelled) =>
+        pasteClipboard(dropClipboard, destinationDir, reportProgress, isCancelled),
+    );
+  };
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+
+    const findDropTargetAt = (pos: { x: number; y: number }): string | null => {
+      const dpr = window.devicePixelRatio || 1;
+      const lx = pos.x / dpr;
+      const ly = pos.y / dpr;
+      const elements = document.elementsFromPoint(lx, ly);
+      for (const el of elements) {
+        if (el instanceof HTMLElement) {
+          const dropPath = el.dataset.dropPath ?? el.closest<HTMLElement>("[data-drop-path]")?.dataset.dropPath;
+          if (dropPath) return dropPath;
+        }
+      }
+      if (elements.some((el) => el instanceof HTMLElement && el.closest(".items-view"))) {
+        return currentPathRef.current || null;
+      }
+      return null;
+    };
+
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type === "enter" || event.payload.type === "over") {
+          setDropTargetPath(findDropTargetAt(event.payload.position));
+        } else if (event.payload.type === "leave") {
+          setDropTargetPath(null);
+        } else if (event.payload.type === "drop") {
+          const target = findDropTargetAt(event.payload.position);
+          setDropTargetPath(null);
+          if (target && event.payload.paths.length > 0) {
+            handleDropFiles(event.payload.paths, target, "copy");
+          }
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   const deleteSelectedItems = (targets: ContextMenuTarget[]) => {
     const paths = targets
@@ -443,9 +563,16 @@ function AppContent() {
       } else if (command && key === "x" && actionableTargets.length) {
         event.preventDefault();
         cutItems(actionableTargets);
-      } else if (command && key === "v" && clipboard?.items.length) {
+      } else if (command && key === "v") {
         event.preventDefault();
-        pasteItems(pasteDestination);
+        void (async () => {
+          const externalClip = await syncSystemClipboardToApp();
+          if (externalClip) {
+            pasteItems(pasteDestination, externalClip);
+          } else if (clipboard?.items.length) {
+            pasteItems(pasteDestination);
+          }
+        })();
       } else if (command && key === "i" && targets.length) {
         event.preventDefault();
         openPropertiesDialog(targets);
@@ -498,8 +625,31 @@ function AppContent() {
       }
     };
 
+    const handleMouseNavigation = (event: MouseEvent) => {
+      if (
+        showExample ||
+        dialogOpen ||
+        renameOpen ||
+        propertiesOpen ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      if (event.button === 3) {
+        event.preventDefault();
+        goBack();
+      } else if (event.button === 4) {
+        event.preventDefault();
+        goForward();
+      }
+    };
+
     window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
+    window.addEventListener("auxclick", handleMouseNavigation);
+    return () => {
+      window.removeEventListener("keydown", handleShortcut);
+      window.removeEventListener("auxclick", handleMouseNavigation);
+    };
   }, [
     showExample,
     dialogOpen,
@@ -599,6 +749,15 @@ function AppContent() {
   }
 
   return (
+    <DragDropProvider
+      value={{
+        dropTargetPath,
+        setDropTargetPath,
+        draggingPaths,
+        setDraggingPaths,
+        handleDropFiles,
+      }}
+    >
     <div className="select-none" onContextMenu={(e) => e.preventDefault()}>
       <Search
         dialogOpen={dialogOpen}
@@ -853,6 +1012,7 @@ function AppContent() {
         </div>
       )}
     </div>
+    </DragDropProvider>
   );
 }
 

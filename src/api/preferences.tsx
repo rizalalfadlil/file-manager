@@ -1,8 +1,19 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { fsApi } from "./fs";
+import { applyDynamicSystemTheme, clearDynamicTheme } from "./theme";
 
 export type Language = "id" | "en";
 export type ThemeMode = "light" | "dark" | "system";
-export type PaletteId = "berry" | "sage" | "amber" | "ocean";
+export type PaletteId =
+  | "system"
+  | "berry"
+  | "sage"
+  | "amber"
+  | "ocean"
+  | "crimson"
+  | "teal"
+  | "indigo"
+  | "rose";
 type MessageValues = Record<string, string | number>;
 export type Translate = (key: string, values?: MessageValues) => string;
 
@@ -13,6 +24,7 @@ type PreferencesContextValue = {
   setThemeMode: (theme: ThemeMode) => void;
   palette: PaletteId;
   setPalette: (palette: PaletteId) => void;
+  systemThemeMode: "light" | "dark";
   t: Translate;
 };
 
@@ -24,8 +36,8 @@ type Preferences = Pick<
 const STORAGE_KEY = "file-manager-preferences";
 const DEFAULT_PREFERENCES: Preferences = {
   language: "id",
-  themeMode: "light",
-  palette: "berry",
+  themeMode: "system",
+  palette: "system",
 };
 
 const messages: Record<Language, Record<string, string>> = {
@@ -46,6 +58,10 @@ const messages: Record<Language, Record<string, string>> = {
     "Sage": "Sage",
     "Amber": "Amber",
     "Ocean": "Ocean",
+    "Crimson": "Crimson",
+    "Teal": "Teal",
+    "Indigo": "Indigo",
+    "Rose": "Rose",
     "Navigation": "Navigasi",
     "Close navigation menu": "Tutup menu navigasi",
     "Open navigation menu": "Buka menu navigasi",
@@ -66,7 +82,7 @@ const messages: Record<Language, Record<string, string>> = {
     "Paste Into Folder": "Tempel ke Folder",
     "Shortcut": "Pintasan",
     "Home": "Beranda",
-    "Recent": "Terbaru",
+    "Bookmark": "Bookmark",
     "Trash": "Sampah",
     "Directories": "Direktori",
     "Storages": "Penyimpanan",
@@ -211,18 +227,29 @@ function readPreferences(): Preferences {
     if (!parsed || typeof parsed !== "object") return DEFAULT_PREFERENCES;
 
     const value = parsed as Partial<Preferences>;
+    const validPalettes: PaletteId[] = [
+      "system",
+      "berry",
+      "sage",
+      "amber",
+      "ocean",
+      "crimson",
+      "teal",
+      "indigo",
+      "rose",
+    ];
     return {
       language: value.language === "en" ? "en" : "id",
       themeMode:
-        value.themeMode === "dark" || value.themeMode === "system"
+        value.themeMode === "light" ||
+        value.themeMode === "dark" ||
+        value.themeMode === "system"
           ? value.themeMode
-          : "light",
+          : "system",
       palette:
-        value.palette === "sage" ||
-        value.palette === "amber" ||
-        value.palette === "ocean"
+        value.palette && validPalettes.includes(value.palette)
           ? value.palette
-          : "berry",
+          : "system",
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -235,6 +262,9 @@ export function PreferencesProvider({
   children: React.ReactNode;
 }) {
   const [preferences, setPreferences] = useState<Preferences>(readPreferences);
+  const [systemThemeMode, setSystemThemeMode] = useState<"light" | "dark">(() =>
+    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  );
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
@@ -247,21 +277,59 @@ export function PreferencesProvider({
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-palette", preferences.palette);
+    let cancelled = false;
 
-    const updateTheme = () => {
+    const applyTheme = async () => {
+      let systemMode: "light" | "dark" = window.matchMedia(
+        "(prefers-color-scheme: dark)",
+      ).matches
+        ? "dark"
+        : "light";
+      let systemAccent = "#0078d4";
+
+      try {
+        const sys = await fsApi.getSystemTheme();
+        if (sys.mode === "dark" || sys.mode === "light") {
+          systemMode = sys.mode;
+        }
+        if (sys.accent_color) {
+          systemAccent = sys.accent_color;
+        }
+      } catch {
+        // Fallback to matchMedia + default accent
+      }
+
+      if (cancelled) return;
+
+      setSystemThemeMode(systemMode);
+      root.style.setProperty("--settings-swatch-system-accent", systemAccent);
+
       const isDark =
         preferences.themeMode === "dark" ||
-        (preferences.themeMode === "system" &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches);
+        (preferences.themeMode === "system" && systemMode === "dark");
       root.setAttribute("data-theme", isDark ? "dark" : "light");
       root.style.colorScheme = isDark ? "dark" : "light";
+
+      if (preferences.palette === "system") {
+        applyDynamicSystemTheme(systemAccent, isDark);
+      } else {
+        clearDynamicTheme();
+      }
     };
 
-    updateTheme();
-    if (preferences.themeMode !== "system") return;
+    void applyTheme();
+
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    mediaQuery.addEventListener("change", updateTheme);
-    return () => mediaQuery.removeEventListener("change", updateTheme);
+    const onMediaChange = () => void applyTheme();
+    const onFocus = () => void applyTheme();
+    mediaQuery.addEventListener("change", onMediaChange);
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      cancelled = true;
+      mediaQuery.removeEventListener("change", onMediaChange);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [preferences.palette, preferences.themeMode]);
 
   const value = useMemo<PreferencesContextValue>(() => {
@@ -275,6 +343,7 @@ export function PreferencesProvider({
     };
     return {
       ...preferences,
+      systemThemeMode,
       setLanguage: (language) =>
         setPreferences((current) => ({ ...current, language })),
       setThemeMode: (themeMode) =>
@@ -283,7 +352,7 @@ export function PreferencesProvider({
         setPreferences((current) => ({ ...current, palette })),
       t,
     };
-  }, [preferences]);
+  }, [preferences, systemThemeMode]);
 
   return (
     <PreferencesContext.Provider value={value}>

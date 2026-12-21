@@ -332,3 +332,91 @@ pub async fn delete_permanently(paths: Vec<String>) -> Result<(), String> {
     .await
     .map_err(|e| format!("Task join error: {e}"))?
 }
+
+#[tauri::command]
+pub async fn write_clipboard_files(paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use clipboard_rs::{Clipboard, ClipboardContext};
+        let ctx = ClipboardContext::new()
+            .map_err(|e| format!("Failed to open system clipboard: {e}"))?;
+        let valid: Vec<String> = paths
+            .into_iter()
+            .filter(|p| Path::new(p).exists())
+            .collect();
+        if valid.is_empty() {
+            return Err("No valid file paths to copy to clipboard".to_string());
+        }
+        ctx.set_files(valid)
+            .map_err(|e| format!("Failed to write files to system clipboard: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn read_clipboard_files() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use clipboard_rs::{Clipboard, ClipboardContext, ContentFormat};
+        let ctx = ClipboardContext::new()
+            .map_err(|e| format!("Failed to open system clipboard: {e}"))?;
+        if !ctx.has(ContentFormat::Files) {
+            return Ok(Vec::new());
+        }
+        let files = ctx
+            .get_files()
+            .map_err(|e| format!("Failed to read files from system clipboard: {e}"))?;
+        Ok(files
+            .into_iter()
+            .map(|p| {
+                if let Some(stripped) = p.strip_prefix("file://") {
+                    // Handle file:// URIs on Unix/macOS if returned raw
+                    #[cfg(target_os = "windows")]
+                    {
+                        stripped.trim_start_matches('/').replace('/', "\\")
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        stripped.to_string()
+                    }
+                } else {
+                    p
+                }
+            })
+            .filter(|p| Path::new(p).exists())
+            .collect())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub fn start_external_drag(
+    window: tauri::WebviewWindow,
+    paths: Vec<String>,
+) -> Result<(), String> {
+    let resolved: Vec<PathBuf> = paths
+        .into_iter()
+        .filter_map(|p| {
+            let pb = PathBuf::from(&p);
+            if !pb.exists() {
+                return None;
+            }
+            let canon = fs::canonicalize(&pb).unwrap_or(pb);
+            #[cfg(target_os = "windows")]
+            {
+                let s = canon.to_string_lossy();
+                if let Some(stripped) = s.strip_prefix(r"\\?\") {
+                    return Some(PathBuf::from(stripped));
+                }
+            }
+            Some(canon)
+        })
+        .collect();
+
+    if resolved.is_empty() {
+        return Err("No valid files to drag".to_string());
+    }
+
+    let icon_bytes = include_bytes!("../../icons/32x32.png").to_vec();
+    crate::platform::start_external_drag(&window, resolved, icon_bytes)
+}

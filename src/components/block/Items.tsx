@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AnchorRect,
@@ -22,6 +22,7 @@ import File from "./File";
 import HomeCard from "./HomeCard";
 import { ContextMenuTarget } from "../../api/menu";
 import { usePreferences } from "../../api/preferences";
+import { isInvalidDropTarget, useDragDrop } from "../../api/dragDrop";
 
 type ItemsProps = {
   setFile: React.Dispatch<React.SetStateAction<FileItem[]>>;
@@ -56,6 +57,7 @@ export default function Items({
     setBreadcrumbs: onBreadcrumbsChange,
     openItem,
   } = useNavigation();
+  const dragDrop = useDragDrop();
   const { language, t } = usePreferences();
   const DISPLAY_OPTIONS: {
     value: "list" | "grid";
@@ -75,6 +77,12 @@ export default function Items({
     {},
   );
   const thumbRequestedRef = useRef<Set<string>>(new Set());
+  const thumbQueueRef = useRef<string[]>([]);
+  const thumbActiveRef = useRef<number>(0);
+  const thumbPendingUpdatesRef = useRef<Record<string, string | null>>({});
+  const thumbFlushTimerRef = useRef<number | null>(null);
+  const currentPathRef = useRef<string>(currentPath);
+  currentPathRef.current = currentPath;
 
   const [selectedFile, setSelectedFile] = useState<string[]>([]);
   const selectionAnchorRef = useRef<string | null>(null);
@@ -110,12 +118,36 @@ export default function Items({
   const [selectMode, setSelectMode] = useState(false);
   const [display, setPalette] = useState<"list" | "grid">("list");
 
+  const scrollViewportRef = useRef<HTMLDivElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  const firstItemRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(600);
+  const [gridCols, setGridCols] = useState(() => {
+    if (typeof window === "undefined") return 1;
+    const w = window.innerWidth;
+    if (w >= 1536) return 6;
+    if (w >= 1280) return 4;
+    if (w >= 1024) return 3;
+    if (w >= 768) return 2;
+    return 1;
+  });
+  const [measuredRowHeight, setMeasuredRowHeight] = useState<{
+    list: number;
+    grid: number;
+  }>({ list: 44, grid: 260 });
+
   useEffect(() => {
     if (!currentPath) return;
     let cancelled = false;
     setLoading(true);
     setErrorMsg(null);
     setSelectedFile([]);
+    setScrollTop(0);
+    thumbQueueRef.current = [];
+    if (scrollViewportRef.current) {
+      scrollViewportRef.current.scrollTop = 0;
+    }
 
     fsApi
       .listDirectory(currentPath)
@@ -139,112 +171,349 @@ export default function Items({
     };
   }, [currentPath, refreshKey]);
 
-  // Lazy-load thumbnails for image items in grid view
+  // Track viewport size and responsive grid columns
   useEffect(() => {
-    if (display !== "grid") return;
-    let cancelled = false;
-    const imageItems = items.filter(
-      (item) =>
-        item.type === "image" && !thumbRequestedRef.current.has(item.path),
-    );
-    if (imageItems.length === 0) return;
+    const el = scrollViewportRef.current;
+    const updateMetrics = () => {
+      if (el) {
+        setViewportHeight(el.clientHeight || 600);
+      }
+      const w = window.innerWidth;
+      const nextCols =
+        w >= 1536 ? 6 : w >= 1280 ? 4 : w >= 1024 ? 3 : w >= 768 ? 2 : 1;
+      setGridCols(nextCols);
+    };
+    updateMetrics();
+    const ro = el ? new ResizeObserver(updateMetrics) : null;
+    if (el && ro) ro.observe(el);
+    window.addEventListener("resize", updateMetrics);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateMetrics);
+    };
+  }, []);
 
-    const loadBatch = async () => {
-      for (const item of imageItems) {
-        if (cancelled) break;
-        thumbRequestedRef.current.add(item.path);
-        try {
-          const thumb = await fsApi.getThumbnail(item.path, 256);
-          if (!cancelled) {
-            setThumbnails((prev) => ({ ...prev, [item.path]: thumb }));
-          }
-        } catch {
-          if (!cancelled) {
-            setThumbnails((prev) => ({ ...prev, [item.path]: null }));
-          }
+  const selectedSet = useMemo(() => new Set(selectedFile), [selectedFile]);
+  const itemsById = useMemo(
+    () => new Map(items.map((item) => [item.id, item])),
+    [items],
+  );
+
+  const openTargetItem = useCallback(
+    (item: FileItem) => {
+      openItem(item).catch((err) => {
+        showSnackbar(t("Failed to open file: {error}", { error: err }), "error");
+      });
+    },
+    [openItem, showSnackbar, t],
+  );
+
+  const handleDragStartItem = useCallback(
+    (event: React.DragEvent<HTMLElement>, file: FileItem) => {
+      const paths = selectedSet.has(file.id)
+        ? items.filter((f) => selectedSet.has(f.id)).map((f) => f.path)
+        : [file.path];
+      event.dataTransfer.setData("application/x-fm-paths", JSON.stringify(paths));
+      event.dataTransfer.setData("text/plain", paths.join("\n"));
+      event.dataTransfer.effectAllowed = "copyMove";
+      dragDrop?.setDraggingPaths(paths);
+    },
+    [dragDrop, items, selectedSet],
+  );
+
+  const handleDragEndItem = useCallback(() => {
+    dragDrop?.setDraggingPaths([]);
+    dragDrop?.setDropTargetPath(null);
+  }, [dragDrop]);
+
+  const handleDragOverFolder = useCallback(
+    (event: React.DragEvent<HTMLElement>, folder: FileItem) => {
+      if (!folder.is_dir) return;
+      const dragging = dragDrop?.draggingPaths ?? [];
+      if (dragging.length > 0 && isInvalidDropTarget(dragging, folder.path)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = event.ctrlKey ? "copy" : "move";
+      if (dragDrop?.dropTargetPath !== folder.path) {
+        dragDrop?.setDropTargetPath(folder.path);
+      }
+    },
+    [dragDrop],
+  );
+
+  const handleDragLeaveFolder = useCallback(
+    (_event: React.DragEvent<HTMLElement>, folder: FileItem) => {
+      if (dragDrop?.dropTargetPath === folder.path) {
+        dragDrop?.setDropTargetPath(null);
+      }
+    },
+    [dragDrop],
+  );
+
+  const handleDropOnFolder = useCallback(
+    (event: React.DragEvent<HTMLElement>, folder: FileItem) => {
+      if (!folder.is_dir) return;
+      const raw = event.dataTransfer.getData("application/x-fm-paths");
+      if (!raw) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragDrop?.setDropTargetPath(null);
+      dragDrop?.setDraggingPaths([]);
+      try {
+        const sources = JSON.parse(raw) as string[];
+        if (Array.isArray(sources) && sources.length > 0) {
+          dragDrop?.handleDropFiles(
+            sources,
+            folder.path,
+            event.ctrlKey ? "copy" : "move",
+          );
         }
+      } catch {
+        // Ignore malformed drag payload
+      }
+    },
+    [dragDrop],
+  );
+
+  // Trigger native OS outbound drag when dragging files outside the app window
+  useEffect(() => {
+    const dragging = dragDrop?.draggingPaths ?? [];
+    if (dragging.length === 0) return;
+
+    const handleDocDragLeave = (event: DragEvent) => {
+      const leavingWindow =
+        event.relatedTarget === null &&
+        (event.clientX <= 0 ||
+          event.clientY <= 0 ||
+          event.clientX >= window.innerWidth ||
+          event.clientY >= window.innerHeight);
+      if (leavingWindow) {
+        const pathsToDrag = [...dragging];
+        dragDrop?.setDraggingPaths([]);
+        dragDrop?.setDropTargetPath(null);
+        fsApi.startExternalDrag(pathsToDrag).catch(() => {});
       }
     };
 
-    loadBatch();
-    return () => {
-      cancelled = true;
-    };
-  }, [display, items]);
+    document.addEventListener("dragleave", handleDocDragLeave);
+    return () => document.removeEventListener("dragleave", handleDocDragLeave);
+  }, [dragDrop]);
 
+  const toContextTarget = useCallback(
+    (item: FileItem): ContextMenuTarget => ({
+      name: item.name,
+      path: item.path,
+      kind: item.is_dir ? "folder" : "file",
+      type: item.type,
+      size: item.size,
+      modified: item.modified,
+    }),
+    [],
+  );
 
+  const filteredFileList = useMemo(() => {
+    if (!filterBy) return items;
+    return items.filter((file) => file.type === filterBy);
+  }, [items, filterBy]);
 
-  const openTargetItem = (item: FileItem) => {
-    openItem(item).catch((err) => {
-      showSnackbar(t("Failed to open file: {error}", { error: err }), "error");
+  const sortedFileList = useMemo(() => {
+    if (!sortBy) return filteredFileList;
+    return [...filteredFileList].sort((a, b) => {
+      if (descending) {
+        if (sortBy === "name") return b.name.localeCompare(a.name);
+        if (sortBy === "size") return b.size - a.size;
+        if (sortBy === "modified") return (b.modified ?? 0) - (a.modified ?? 0);
+      } else {
+        if (sortBy === "name") return a.name.localeCompare(b.name);
+        if (sortBy === "size") return a.size - b.size;
+        if (sortBy === "modified") return (a.modified ?? 0) - (b.modified ?? 0);
+      }
+      return 0;
     });
-  };
+  }, [filteredFileList, sortBy, descending]);
 
-  const handleFileClick = (
-    event: React.MouseEvent<HTMLElement>,
-    fileId: string,
-    isContextMenu?: boolean,
-  ) => {
-    event.stopPropagation();
-    if (event.shiftKey) {
-      const anchorId = selectionAnchorRef.current ?? selectedFile[0] ?? fileId;
-      const anchorIndex = sortedFileList.findIndex((file) => file.id === anchorId);
-      const targetIndex = sortedFileList.findIndex((file) => file.id === fileId);
-      if (anchorIndex >= 0 && targetIndex >= 0) {
-        const start = Math.min(anchorIndex, targetIndex);
-        const end = Math.max(anchorIndex, targetIndex);
-        setSelectedFile(
-          sortedFileList.slice(start, end + 1).map((file) => file.id),
+  const cols = display === "grid" ? gridCols : 1;
+  const rowHeight = display === "grid" ? measuredRowHeight.grid : measuredRowHeight.list;
+  const totalRows = Math.ceil(sortedFileList.length / cols);
+  const listOffsetTop = listContainerRef.current?.offsetTop ?? 0;
+  const relativeScrollTop = Math.max(0, scrollTop - listOffsetTop);
+  const overscanRows = 4;
+  const startRow = Math.max(0, Math.floor(relativeScrollTop / rowHeight) - overscanRows);
+  const endRow = Math.min(
+    totalRows,
+    Math.ceil((relativeScrollTop + viewportHeight) / rowHeight) + overscanRows,
+  );
+  const visibleItems = useMemo(
+    () => sortedFileList.slice(startRow * cols, endRow * cols),
+    [sortedFileList, startRow, endRow, cols],
+  );
+  const topSpacerHeight = startRow * rowHeight;
+  const bottomSpacerHeight = Math.max(0, (totalRows - endRow) * rowHeight);
+
+  // Measure actual first item row height for accurate virtualization
+  useEffect(() => {
+    const el = firstItemRef.current;
+    if (!el || visibleItems.length === 0) return;
+    const h = el.getBoundingClientRect().height + 8; // include gap-2 (8px)
+    if (h > 10) {
+      setMeasuredRowHeight((prev) =>
+        Math.abs(prev[display] - h) > 2 ? { ...prev, [display]: h } : prev,
+      );
+    }
+  }, [display, visibleItems.length, gridCols]);
+
+  const flushThumbnails = useCallback(() => {
+    thumbFlushTimerRef.current = null;
+    const updates = thumbPendingUpdatesRef.current;
+    if (Object.keys(updates).length === 0) return;
+    thumbPendingUpdatesRef.current = {};
+    setThumbnails((prev) => ({ ...prev, ...updates }));
+  }, []);
+
+  const pumpThumbnailQueue = useCallback(() => {
+    const MAX_CONCURRENCY = 4;
+    const activePathAtStart = currentPathRef.current;
+
+    while (
+      thumbActiveRef.current < MAX_CONCURRENCY &&
+      thumbQueueRef.current.length > 0
+    ) {
+      const nextPath = thumbQueueRef.current.shift()!;
+      if (thumbRequestedRef.current.has(nextPath)) {
+        continue;
+      }
+      thumbRequestedRef.current.add(nextPath);
+      thumbActiveRef.current += 1;
+
+      fsApi
+        .getThumbnail(nextPath, 256)
+        .then((thumb) => {
+          if (currentPathRef.current === activePathAtStart) {
+            thumbPendingUpdatesRef.current[nextPath] = thumb;
+          }
+        })
+        .catch(() => {
+          if (currentPathRef.current === activePathAtStart) {
+            thumbPendingUpdatesRef.current[nextPath] = null;
+          }
+        })
+        .finally(() => {
+          thumbActiveRef.current -= 1;
+          if (thumbFlushTimerRef.current === null) {
+            thumbFlushTimerRef.current = window.setTimeout(flushThumbnails, 50);
+          }
+          pumpThumbnailQueue();
+        });
+    }
+  }, [flushThumbnails]);
+
+  useEffect(() => {
+    return () => {
+      if (thumbFlushTimerRef.current !== null) {
+        window.clearTimeout(thumbFlushTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Prioritize thumbnails for currently visible image items in grid view
+  useEffect(() => {
+    if (display !== "grid") return;
+    const visibleImagePaths = visibleItems
+      .filter((item) => item.type === "image")
+      .map((item) => item.path);
+
+    if (visibleImagePaths.length === 0) return;
+
+    const visibleSet = new Set(visibleImagePaths);
+    // Keep any already-queued items that are still visible at the front, drop off-screen queued items
+    const existingVisible = thumbQueueRef.current.filter((p) => visibleSet.has(p));
+    const existingSet = new Set(existingVisible);
+    const newlyVisible: string[] = [];
+
+    for (const path of visibleImagePaths) {
+      if (!thumbRequestedRef.current.has(path) && !existingSet.has(path)) {
+        newlyVisible.push(path);
+      }
+    }
+
+    if (newlyVisible.length > 0 || existingVisible.length !== thumbQueueRef.current.length) {
+      thumbQueueRef.current = [...newlyVisible, ...existingVisible];
+      pumpThumbnailQueue();
+    }
+  }, [display, visibleItems, pumpThumbnailQueue]);
+
+  const handleFileClick = useCallback(
+    (
+      event: React.MouseEvent<HTMLElement>,
+      fileId: string,
+      isContextMenu?: boolean,
+    ) => {
+      event.stopPropagation();
+      if (event.shiftKey) {
+        const anchorId = selectionAnchorRef.current ?? selectedFile[0] ?? fileId;
+        const anchorIndex = sortedFileList.findIndex((file) => file.id === anchorId);
+        const targetIndex = sortedFileList.findIndex((file) => file.id === fileId);
+        if (anchorIndex >= 0 && targetIndex >= 0) {
+          const start = Math.min(anchorIndex, targetIndex);
+          const end = Math.max(anchorIndex, targetIndex);
+          setSelectedFile(
+            sortedFileList.slice(start, end + 1).map((file) => file.id),
+          );
+        } else {
+          setSelectedFile([fileId]);
+          selectionAnchorRef.current = fileId;
+        }
+        setSelectMode(true);
+      } else if (selectMode || event.ctrlKey) {
+        if (event.ctrlKey) setSelectMode(true);
+        setSelectedFile((prev) =>
+          prev.includes(fileId)
+            ? !isContextMenu
+              ? prev.filter((id) => id !== fileId)
+              : prev
+            : [...prev, fileId],
         );
+        selectionAnchorRef.current = fileId;
       } else {
         setSelectedFile([fileId]);
         selectionAnchorRef.current = fileId;
       }
-      setSelectMode(true)
-    } else if (selectMode || event.ctrlKey) {
-      if (event.ctrlKey) setSelectMode(true);
-      setSelectedFile((prev) =>
-        prev.includes(fileId)
-          ? !isContextMenu
-            ? prev.filter((id) => id !== fileId)
-            : prev
-          : [...prev, fileId],
-      );
-      selectionAnchorRef.current = fileId;
-    } else {
-      setSelectedFile([fileId]);
-      selectionAnchorRef.current = fileId;
-    }
-    if (isContextMenu) {
-      event.preventDefault();
-      const item = items.find((file) => file.id === fileId);
-      if (item) {
-        const selectedItems = selectedFile.includes(fileId)
-          ? items.filter((file) => selectedFile.includes(file.id))
-          : [item];
-        setSelectedFile(selectedItems.map((file) => file.id));
-        onContextMenu(
-          selectedItems.map(toContextTarget),
-          currentPath,
-          event.clientX,
-          event.clientY,
-        );
+      if (isContextMenu) {
+        event.preventDefault();
+        const item = itemsById.get(fileId);
+        if (item) {
+          const selectedItems = selectedSet.has(fileId)
+            ? items.filter((file) => selectedSet.has(file.id))
+            : [item];
+          setSelectedFile(selectedItems.map((file) => file.id));
+          onContextMenu(
+            selectedItems.map(toContextTarget),
+            currentPath,
+            event.clientX,
+            event.clientY,
+          );
+        }
       }
-    }
-  };
-  const toContextTarget = (item: FileItem): ContextMenuTarget => ({
-    name: item.name,
-    path: item.path,
-    kind: item.is_dir ? "folder" : "file",
-    type: item.type,
-    size: item.size,
-    modified: item.modified,
-  });
+    },
+    [
+      currentPath,
+      items,
+      itemsById,
+      onContextMenu,
+      selectMode,
+      selectedFile,
+      selectedSet,
+      sortedFileList,
+      toContextTarget,
+    ],
+  );
 
   const invertSelection = () => {
     setSelectedFile((prev) => {
-      const allFileIds = items.map((f) => f.id);
-      return allFileIds.filter((id) => !prev.includes(id));
+      const prevSet = new Set(prev);
+      return items.filter((f) => !prevSet.has(f.id)).map((f) => f.id);
     });
   };
 
@@ -260,44 +529,21 @@ export default function Items({
     }
   };
 
-  const filteredFileList = items.filter((file) => {
-    if (!filterBy) return true;
-    return file.type === filterBy;
-  });
-
-  const sortedFileList = [...filteredFileList].sort((a, b) => {
-    if (descending) {
-      if (sortBy === "name") {
-        return b.name.localeCompare(a.name);
-      } else if (sortBy === "size") {
-        return b.size - a.size;
-      } else if (sortBy === "modified") {
-        return (b.modified ?? 0) - (a.modified ?? 0);
+  const trailingText = useCallback(
+    (value: string | number | null | undefined): React.ReactNode => {
+      if (sortBy === "name" && typeof value === "string") {
+        return value.charAt(0).toLocaleUpperCase();
+      } else if (sortBy === "size" && typeof value === "number") {
+        return value > 0 ? formatBytes(value) : "-";
+      } else if (sortBy === "modified" && typeof value === "number") {
+        return new Date(value).toLocaleDateString(
+          language === "id" ? "id-ID" : "en-US",
+        );
       }
-    } else {
-      if (sortBy === "name") {
-        return a.name.localeCompare(b.name);
-      } else if (sortBy === "size") {
-        return a.size - b.size;
-      } else if (sortBy === "modified") {
-        return (a.modified ?? 0) - (b.modified ?? 0);
-      }
-    }
-    return 0;
-  });
-
-  const trailingText = (
-    value: string | number | null | undefined,
-  ): React.ReactNode => {
-    if (sortBy === "name" && typeof value === "string") {
-      return value.charAt(0).toLocaleUpperCase();
-    } else if (sortBy === "size" && typeof value === "number") {
-      return value > 0 ? formatBytes(value) : "-";
-    } else if (sortBy === "modified" && typeof value === "number") {
-      return new Date(value).toLocaleDateString(language === "id" ? "id-ID" : "en-US");
-    }
-    return null;
-  };
+      return null;
+    },
+    [sortBy, language],
+  );
 
   useEffect(() => {
     if (selectedFile.length === 0) {
@@ -355,6 +601,21 @@ export default function Items({
     other: "draft",
   };
 
+  const typeColorMap: Record<string, string> = {
+    folder: "#f59e0b",
+    document: "#3b82f6",
+    spreadsheet: "#10b981",
+    presentation: "#f97316",
+    image: "#ec4899",
+    video: "#8b5cf6",
+    audio: "#06b6d4",
+    archive: "#a855f7",
+    text: "#64748b",
+    code: "#14b8a6",
+    executable: "#ef4444",
+    other: "var(--md-sys-color-on-surface-variant)",
+  };
+
   const selectedItem = selectedFile[0]
     ? items.find((f) => f.id === selectedFile[0])
     : undefined;
@@ -364,7 +625,12 @@ export default function Items({
 
   return (
     <div
-      className="items-view flex flex-col gap-4 h-full min-h-0"
+      className={`items-view flex flex-col gap-4 h-full min-h-0 rounded-xl transition-colors ${
+        dragDrop?.dropTargetPath === currentPath
+          ? "ring-2 ring-[var(--md-sys-color-primary)] bg-[color-mix(in_srgb,var(--md-sys-color-primary)_6%,transparent)]"
+          : ""
+      }`}
+      data-drop-path={currentPath}
       onClick={() => setSelectedFile([])}
       onContextMenu={(event) => {
         onContextMenu([], currentPath, event.clientX, event.clientY);
@@ -484,7 +750,13 @@ export default function Items({
           <ButtonGroup
             options={DISPLAY_OPTIONS}
             value={display}
-            onChange={(val) => setPalette(val as "list" | "grid")}
+            onChange={(val) => {
+              setPalette(val as "list" | "grid");
+              setScrollTop(0);
+              if (scrollViewportRef.current) {
+                scrollViewportRef.current.scrollTop = 0;
+              }
+            }}
           />
         </div>
       </div>
@@ -537,6 +809,8 @@ export default function Items({
         style={{ borderColor: "var(--md-sys-color-surface-container-high)" }}
       />
       <ScrollArea
+        viewportRef={scrollViewportRef}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         className="items-scroll flex flex-col gap-4 h-full overflow-x-visible min-h-0"
       >
         <AnimatePresence initial={false}>
@@ -566,7 +840,6 @@ export default function Items({
           {isHomeFolder && (
             <motion.div
               key="home-card"
-              layout
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
@@ -576,56 +849,50 @@ export default function Items({
             </motion.div>
           )}
         </AnimatePresence>
-        <AnimatePresence initial={false} mode="wait">
-          {!loading && !errorMsg && sortedFileList.length === 0 ? (
-            <motion.div
-              key="empty-directory"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="flex items-center justify-center py-12 opacity-60 text-sm"
+        {!loading && !errorMsg && sortedFileList.length === 0 ? (
+          <div className="flex items-center justify-center py-12 opacity-60 text-sm">
+            {t("Folder is empty")}
+          </div>
+        ) : (
+          <div ref={listContainerRef} className="p-4">
+            {topSpacerHeight > 0 && (
+              <div style={{ height: topSpacerHeight }} aria-hidden="true" />
+            )}
+            <div
+              className={`gap-2 grid h-auto min-h-0 ${display === "grid" ? "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6" : ""}`}
             >
-              {t("Folder is empty")}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="directory-items"
-              layout
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className={`gap-2 grid h-auto min-h-0 p-4 ${display === "grid" ? "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6" : ""}`}
-            >
-              <AnimatePresence initial={false}>
-                {sortedFileList.map((file) => (
-                  <motion.div
-                    key={file.path}
-                    layout
-                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className="items-file-entry"
-                  >
-                    <File
-                      file={file}
-                      thumbnail={thumbnails[file.path]}
-                      selectedFile={selectedFile}
-                      sortBy={sortBy}
-                      trailingText={trailingText}
-                      iconMap={iconMap}
-                      handleFileClick={handleFileClick}
-                      handleFileDoubleClick={openTargetItem}
-                      display={display}
-                    />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              {visibleItems.map((file, idx) => (
+                <div
+                  key={file.path}
+                  ref={idx === 0 ? firstItemRef : undefined}
+                  className="items-file-entry"
+                >
+                  <File
+                    file={file}
+                    thumbnail={thumbnails[file.path]}
+                    isSelected={selectedSet.has(file.id)}
+                    isDropTarget={file.is_dir && dragDrop?.dropTargetPath === file.path}
+                    sortBy={sortBy}
+                    trailingText={trailingText}
+                    iconMap={iconMap}
+                    iconColor={typeColorMap[file.type] ?? typeColorMap.other}
+                    handleFileClick={handleFileClick}
+                    handleFileDoubleClick={openTargetItem}
+                    onDragStartItem={handleDragStartItem}
+                    onDragEndItem={handleDragEndItem}
+                    onDragOverFolder={handleDragOverFolder}
+                    onDragLeaveFolder={handleDragLeaveFolder}
+                    onDropOnFolder={handleDropOnFolder}
+                    display={display}
+                  />
+                </div>
+              ))}
+            </div>
+            {bottomSpacerHeight > 0 && (
+              <div style={{ height: bottomSpacerHeight }} aria-hidden="true" />
+            )}
+          </div>
+        )}
       </ScrollArea>
     </div>
   );

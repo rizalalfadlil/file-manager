@@ -77,3 +77,9 @@ pub struct ItemProperties {
     pub item_count: Option<u64>,
     pub extension: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemThemeInfo {
+    pub mode: String,
+    pub accent_color: String,
+}

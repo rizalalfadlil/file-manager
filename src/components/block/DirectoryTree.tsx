@@ -5,6 +5,7 @@ import { fsApi, TreeNode } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
 import { ContextMenuTarget } from "../../api/menu";
 import { usePreferences } from "../../api/preferences";
+import { isInvalidDropTarget, useDragDrop } from "../../api/dragDrop";
 
 type DirectoryTreeProps = {
   expandTree: boolean;
@@ -28,8 +29,10 @@ function TreeBranchItem({
   const [expanded, setExpanded] = useState(false);
   const [children, setChildren] = useState<TreeNode[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const dragDrop = useDragDrop();
 
   const isSelected = currentPath === node.path;
+  const isDropTarget = dragDrop?.dropTargetPath === node.path;
 
   const toggleExpand = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -51,9 +54,51 @@ function TreeBranchItem({
   return (
     <div>
       <div
-        className={`sidebar-tree__item ${isSelected ? "is-selected" : ""}`}
+        className={`sidebar-tree__item ${isSelected ? "is-selected" : ""} ${
+          isDropTarget
+            ? "ring-2 ring-[var(--md-sys-color-primary)] bg-[color-mix(in_srgb,var(--md-sys-color-primary)_14%,transparent)]"
+            : ""
+        }`}
+        data-drop-path={node.path}
         aria-current={isSelected ? "page" : undefined}
         onClick={() => onNavigate(node.path)}
+        onDragOver={(e) => {
+          const dragging = dragDrop?.draggingPaths ?? [];
+          if (dragging.length > 0 && isInvalidDropTarget(dragging, node.path)) {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = e.ctrlKey ? "copy" : "move";
+          if (dragDrop?.dropTargetPath !== node.path) {
+            dragDrop?.setDropTargetPath(node.path);
+          }
+        }}
+        onDragLeave={() => {
+          if (dragDrop?.dropTargetPath === node.path) {
+            dragDrop?.setDropTargetPath(null);
+          }
+        }}
+        onDrop={(e) => {
+          const raw = e.dataTransfer.getData("application/x-fm-paths");
+          if (!raw) return;
+          e.preventDefault();
+          e.stopPropagation();
+          dragDrop?.setDropTargetPath(null);
+          dragDrop?.setDraggingPaths([]);
+          try {
+            const sources = JSON.parse(raw) as string[];
+            if (Array.isArray(sources) && sources.length > 0) {
+              dragDrop?.handleDropFiles(
+                sources,
+                node.path,
+                e.ctrlKey ? "copy" : "move",
+              );
+            }
+          } catch {
+            // Ignore malformed drag payload
+          }
+        }}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();

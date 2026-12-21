@@ -16,6 +16,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   trailingProp?: React.ReactNode;
   trailingIcon?: string;
   iconFilled?: boolean;
+  iconColor?: string;
   shortcut?: string;
 }
 
@@ -35,6 +36,7 @@ export const Button: React.FC<ButtonProps> = ({
   trailingIcon,
   trailingProp,
   iconFilled = false,
+  iconColor,
   className = "",
   children,
   shortcut,
@@ -48,9 +50,16 @@ export const Button: React.FC<ButtonProps> = ({
       className={`md-btn md-btn--${align} md-btn--${variant} md-btn--${size} md-btn--${shape} ${className}`}
       {...rest}
     >
-      {icon && <Icon name={icon} size={iconSize} filled={iconFilled} />}
+      {icon && (
+        <Icon
+          name={icon}
+          size={iconSize}
+          filled={iconFilled}
+          style={iconColor ? { color: iconColor } : undefined}
+        />
+      )}
       {shape !== "icon" && children}
-      {shape !== "icon" && (trailingProp || trailingIcon || shortcut) && <span className="grow text-end font-mono font-thin">{shortcut}</span>}
+      {shape !== "icon" && (trailingProp || trailingIcon || shortcut) && <span className="ms-auto text-end font-mono font-thin bg-black/10 px-2 rounded">{shortcut}</span>}
       {trailingProp && shape !== "icon" && trailingProp}
       {trailingIcon && shape !== "icon" && <Icon name={trailingIcon} size={iconSize} filled={iconFilled} />}
     </button>

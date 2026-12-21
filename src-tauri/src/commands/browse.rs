@@ -223,16 +223,19 @@ pub async fn list_directory(
         let mut items = Vec::new();
         for entry in entries.flatten() {
             let entry_path = entry.path();
-            let Ok(meta) = fs::symlink_metadata(&entry_path) else {
+            // Use DirEntry::metadata() first (on Windows this reuses FindNextFileW data with no extra syscall)
+            let is_symlink = entry
+                .file_type()
+                .map(|ft| ft.is_symlink())
+                .unwrap_or(false);
+            let Ok(meta) = (if is_symlink {
+                fs::metadata(&entry_path).or_else(|_| entry.metadata())
+            } else {
+                entry.metadata()
+            }) else {
                 continue;
             };
-            // Resolve symlink target metadata for is_dir/size if possible
-            let effective_meta = if meta.file_type().is_symlink() {
-                fs::metadata(&entry_path).unwrap_or(meta)
-            } else {
-                meta
-            };
-            let dto = entry_to_dto(&entry_path, &effective_meta);
+            let dto = entry_to_dto(&entry_path, &meta);
             if !show_hidden && dto.is_hidden {
                 continue;
             }
@@ -240,11 +243,7 @@ pub async fn list_directory(
         }
 
         // Default order: folders first, then alphabetical case-insensitive
-        items.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
+        items.sort_by_cached_key(|item| (!item.is_dir, item.name.to_lowercase()));
 
         let breadcrumbs = build_breadcrumbs(&dir_path);
         let dir_name = dir_path
@@ -305,7 +304,7 @@ pub async fn list_subdirectories(
             });
         }
 
-        nodes.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        nodes.sort_by_cached_key(|n| n.name.to_lowercase());
         Ok(nodes)
     })
     .await
@@ -493,4 +492,9 @@ pub async fn search_directory(
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub fn get_system_theme() -> crate::models::SystemThemeInfo {
+    platform::get_system_theme()
 }

@@ -1,5 +1,5 @@
 use std::fs::Metadata;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "windows")]
 mod windows;
@@ -21,4 +21,16 @@ pub fn format_permissions(metadata: &Metadata) -> String {
 
 pub fn open_in_terminal(path: &Path) -> Result<(), String> {
     imp::open_in_terminal(path)
+}
+
+pub fn start_external_drag(
+    window: &tauri::WebviewWindow,
+    paths: Vec<PathBuf>,
+    icon_bytes: Vec<u8>,
+) -> Result<(), String> {
+    imp::start_external_drag(window, paths, icon_bytes)
+}
+
+pub fn get_system_theme() -> crate::models::SystemThemeInfo {
+    imp::get_system_theme()
 }

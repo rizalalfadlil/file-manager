@@ -36,6 +36,12 @@
   outline-offset: 4px;
 }
 
+.settings-theme-swatch--system {
+  --settings-swatch-accent: var(--settings-swatch-system-accent, var(--md-sys-color-primary));
+  --settings-swatch-light: #f8f9ff;
+  --settings-swatch-dark: #141218;
+}
+
 .settings-theme-swatch--berry {
   --settings-swatch-accent: #6750a4;
   --settings-swatch-light: #fef7ff;
@@ -58,6 +64,30 @@
   --settings-swatch-accent: #0061a4;
   --settings-swatch-light: #f8f9ff;
   --settings-swatch-dark: #111318;
+}
+
+.settings-theme-swatch--crimson {
+  --settings-swatch-accent: #b3261e;
+  --settings-swatch-light: #fff8f7;
+  --settings-swatch-dark: #1a1110;
+}
+
+.settings-theme-swatch--teal {
+  --settings-swatch-accent: #006a6a;
+  --settings-swatch-light: #f4fbfa;
+  --settings-swatch-dark: #0e1514;
+}
+
+.settings-theme-swatch--indigo {
+  --settings-swatch-accent: #3f51b5;
+  --settings-swatch-light: #fbf8ff;
+  --settings-swatch-dark: #121318;
+}
+
+.settings-theme-swatch--rose {
+  --settings-swatch-accent: #984061;
+  --settings-swatch-light: #fff8f8;
+  --settings-swatch-dark: #191113;
 }
 
 .settings-theme-swatch--light {

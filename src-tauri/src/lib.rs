@@ -19,6 +19,7 @@ pub fn run() {
             browse::open_item,
             browse::open_terminal,
             browse::search_directory,
+            browse::get_system_theme,
             // File operation commands (API ready)
             fs_ops::create_file,
             fs_ops::create_folder,
@@ -28,6 +29,9 @@ pub fn run() {
             fs_ops::delete_to_trash,
             fs_ops::restore_from_trash,
             fs_ops::delete_permanently,
+            fs_ops::write_clipboard_files,
+            fs_ops::read_clipboard_files,
+            fs_ops::start_external_drag,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -74,6 +74,11 @@ export type ItemProperties = {
   extension: string | null;
 };
 
+export type SystemThemeInfo = {
+  mode: "light" | "dark";
+  accent_color: string;
+};
+
 export function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -114,6 +119,9 @@ export const fsApi = {
   searchDirectory: (path: string, query: string, maxResults = 100) =>
     invoke<FileItem[]>("search_directory", { path, query, maxResults }),
 
+  getSystemTheme: () =>
+    invoke<SystemThemeInfo>("get_system_theme"),
+
   // File operations API (ready for future frontend integration)
   createFile: (path: string) =>
     invoke<FileItem>("create_file", { path }),
@@ -138,4 +146,14 @@ export const fsApi = {
 
   deletePermanently: (paths: string[]) =>
     invoke<void>("delete_permanently", { paths }),
+
+  // System clipboard & external drag-and-drop
+  writeClipboardFiles: (paths: string[]) =>
+    invoke<void>("write_clipboard_files", { paths }),
+
+  readClipboardFiles: () =>
+    invoke<string[]>("read_clipboard_files"),
+
+  startExternalDrag: (paths: string[]) =>
+    invoke<void>("start_external_drag", { paths }),
 };

@@ -17,6 +17,8 @@ export interface ScrollAreaProps {
   style?: React.CSSProperties;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
+  viewportRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 export const ScrollArea: React.FC<ScrollAreaProps> = ({
@@ -30,8 +32,11 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
   style,
   onClick,
   onContextMenu,
+  onScroll,
+  viewportRef: externalViewportRef,
 }) => {
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const internalViewportRef = useRef<HTMLDivElement>(null);
+  const viewportRef = externalViewportRef ?? internalViewportRef;
   const stretchTimeoutRef = useRef<number | null>(null);
   const hideTimeoutRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
@@ -298,9 +303,10 @@ export const ScrollArea: React.FC<ScrollAreaProps> = ({
         ref={viewportRef}
         className={`md-scroll-viewport ${orientation === "horizontal" ? "is-horizontal" : ""}`}
         style={orientation === "vertical" ? { maxHeight } : undefined}
-        onScroll={() => {
+        onScroll={(e) => {
           updateThumb();
           revealScrollbar();
+          onScroll?.(e);
         }}
         onWheel={handleWheel}
         onTouchStart={handleTouchStart}
