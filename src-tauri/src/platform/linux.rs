@@ -62,6 +62,17 @@ pub fn open_in_terminal(path: &Path) -> Result<(), String> {
     Err("No supported terminal emulator found".to_string())
 }
 
+pub fn open_with(path: &Path) -> Result<(), String> {
+    if Command::new("gio").arg("open").arg(path).spawn().is_ok() {
+        return Ok(());
+    }
+    Command::new("xdg-open")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open item: {e}"))
+}
+
 pub fn start_external_drag(
     window: &tauri::WebviewWindow,
     paths: Vec<PathBuf>,

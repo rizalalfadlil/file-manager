@@ -15,10 +15,13 @@ export type ContextMenuTarget = {
 
 export type ContextMenuActions = {
   onOpen: (target: ContextMenuTarget) => void;
+  onOpenWith?: (target: ContextMenuTarget) => void;
   onRename: (targets: ContextMenuTarget[]) => void;
   onProperties: (targets: ContextMenuTarget[]) => void;
   onCopy: (targets: ContextMenuTarget[]) => void;
   onCut: (targets: ContextMenuTarget[]) => void;
+  onBookmark: (targets: ContextMenuTarget[]) => void;
+  onUnbookmark: (targets: ContextMenuTarget[]) => void;
   onDelete: (targets: ContextMenuTarget[]) => void;
   onPaste: (destination: string) => void;
   onRefresh: () => void;
@@ -69,6 +72,7 @@ export const getContextMenuItems = (
   clipboardAvailable: boolean,
   actions: ContextMenuActions,
   t: Translate,
+  isBookmarked: (path: string) => boolean = () => false,
 ): MenuItem[] => {
   const actionableTargets = targets.filter(
     (target) => target.kind === "file" || target.kind === "folder",
@@ -89,6 +93,17 @@ export const getContextMenuItems = (
       shortcut: "Enter",
       onSelect: () => actions.onOpen(target),
     });
+    if (actions.onOpenWith) {
+      items.push({
+        id: "open-with",
+        label:
+          target.kind === "folder" || target.kind === "drive"
+            ? t("Open in System Explorer")
+            : t("Open with..."),
+        icon: "open_with",
+        onSelect: () => actions.onOpenWith?.(target),
+      });
+    }
   }
 
   if (actionableTargets.length === 1) {
@@ -124,6 +139,9 @@ export const getContextMenuItems = (
     });
   }
   if (actionableTargets.length > 0) {
+    const allActionableBookmarked = actionableTargets.every((target) =>
+      isBookmarked(target.path),
+    );
     items.push(
       { id: "div-actions", divider: true },
       {
@@ -139,6 +157,17 @@ export const getContextMenuItems = (
         icon: "content_cut",
         shortcut: "Ctrl + X",
         onSelect: () => actions.onCut(actionableTargets),
+      },
+      {
+        id: "bookmark",
+        label: allActionableBookmarked
+          ? t("Remove Bookmark")
+          : t("Bookmark"),
+        icon: allActionableBookmarked ? "bookmark_remove" : "bookmark_add",
+        onSelect: () =>
+          allActionableBookmarked
+            ? actions.onUnbookmark(actionableTargets)
+            : actions.onBookmark(actionableTargets),
       },
       {
         id: "delete",

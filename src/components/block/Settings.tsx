@@ -1,6 +1,7 @@
-import { Button, ButtonGroup, Tooltip } from "../expressive";
+import { Select, Tooltip } from "../expressive";
 import { usePreferences } from "../../api/preferences";
 import "./Settings.css";
+import Showcase from "../../Showcase";
 
 export default function Settings() {
     const {
@@ -52,12 +53,16 @@ export default function Settings() {
                         {t("Choose the app display language")}
                     </p>
                 </div>
-                <ButtonGroup
+                <Select
+                    label={t("Language")}
                     options={languageOptions}
                     value={language}
                     onChange={(value) => {
                         if (value === "id" || value === "en") setLanguage(value);
                     }}
+                    leadingIcon="translate"
+                    variant="outlined"
+                    className="max-w-sm"
                 />
             </section>
 
@@ -68,7 +73,7 @@ export default function Settings() {
                 <p className="md-body-medium opacity-70">
                     {t("Choose how the app looks")}
                 </p>
-                <div className="grid grid-cols-5 sm:grid-cols-9 gap-4 sm:gap-6 p-6 content-center" style={{ backgroundColor: "var(--md-sys-color-surface-container-high)", borderRadius:"var(--md-sys-shape-corner-large)" }}>
+                <div className="grid grid-cols-5 sm:grid-cols-9 gap-4 sm:gap-6 p-6 content-center" style={{ backgroundColor: "var(--md-sys-color-surface-container-high)", borderRadius: "var(--md-sys-shape-corner-large)" }}>
                     <Tooltip content={t("System")}>
                         <button
                             type="button"
@@ -106,6 +111,11 @@ export default function Settings() {
                         );
                     })}
                 </div>
+            </section>
+            <section>
+                <h2 className="md-title-large mb-4">{t("Component Catalog")}</h2>
+                <hr style={{ borderColor: "var(--md-sys-color-surface-container-high)" }} />
+                <Showcase />
             </section>
         </div>
     );

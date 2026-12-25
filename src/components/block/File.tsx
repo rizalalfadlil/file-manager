@@ -6,6 +6,7 @@ type FileProps = {
   file: FileItem;
   thumbnail?: string | null;
   isSelected: boolean;
+  isBookmarked?: boolean;
   isDropTarget?: boolean;
   sortBy?: "name" | "size" | "modified" | null;
   trailingText: (value: string | number | null | undefined) => React.ReactNode;
@@ -29,6 +30,7 @@ function FileComponent({
   file,
   thumbnail,
   isSelected,
+  isBookmarked = false,
   isDropTarget = false,
   sortBy,
   trailingText,
@@ -88,7 +90,20 @@ function FileComponent({
       onContextMenu={(e) => handleFileClick(e, file.id, true)}
       {...dragProps}
     >
-      <span className="truncate">{file.name}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate">{file.name}</span>
+        {isBookmarked && (
+          <Icon
+            name="bookmark"
+            size={16}
+            filled
+            style={{
+              color: "var(--md-sys-color-primary)",
+              flex: "none",
+            }}
+          />
+        )}
+      </span>
     </Button>
   ) : (
     <Card
@@ -132,6 +147,14 @@ function FileComponent({
           </p>
         </div>
       </div>
+      {isBookmarked && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-primary)] shadow-sm"
+        >
+          <Icon name="bookmark" size={18} filled />
+        </span>
+      )}
     </Card>
   );
 }

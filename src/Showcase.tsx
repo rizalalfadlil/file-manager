@@ -24,6 +24,7 @@ import {
   MenuPlacement,
   ProgressSnackbar,
   ScrollArea,
+  Select,
   ShapeContainer,
   Slider,
   Snackbar,
@@ -33,8 +34,8 @@ import {
   Tooltip,
 } from "./components/expressive";
 import type {
-  CarouselAlignment,
   CarouselLayout,
+  SelectOption,
 } from "./components/expressive";
 import { PaletteId, usePreferences } from "./api/preferences";
 
@@ -45,18 +46,51 @@ const PALETTE_OPTIONS: { value: PaletteId; label: string; icon: string }[] = [
   { value: "ocean", label: "Ocean", icon: "water_drop" },
 ];
 
-const CAROUSEL_LAYOUTS: { value: CarouselLayout; label: string }[] = [
-  { value: "multi-browse", label: "Multi-browse" },
-  { value: "uncontained", label: "Uncontained" },
-  { value: "uncontained-multi-aspect-ratio", label: "Multi-aspect" },
-  { value: "hero", label: "Hero" },
-  { value: "center-aligned-hero", label: "Centered hero" },
-  { value: "full-screen", label: "Full-screen" },
+const SELECT_OPTIONS: SelectOption[] = [
+  {
+    value: "expressive",
+    label: "Material 3 Expressive",
+    description: "Spring motion & SVG shapes",
+    icon: "auto_awesome",
+  },
+  {
+    value: "tauri",
+    label: "Tauri v2 Desktop",
+    description: "Rust core dengan webview UI",
+    icon: "terminal",
+  },
+  {
+    value: "shapes",
+    label: "SVG Shape Engine",
+    description: "Cookie, ghost & squircle",
+    icon: "interests",
+  },
+  {
+    value: "icons",
+    label: "Offline Symbols",
+    description: "Material Symbols Rounded lokal",
+    icon: "cloud_off",
+  },
+  {
+    value: "palette",
+    label: "Dynamic Palettes",
+    description: "Berry, sage, amber & ocean",
+    icon: "palette",
+  },
+  {
+    value: "beta",
+    label: "Beta Channel",
+    description: "Experimental APIs",
+    icon: "science",
+    disabled: true,
+  },
 ];
 
-const CAROUSEL_ALIGNMENTS: { value: CarouselAlignment; label: string }[] = [
-  { value: "start", label: "Start" },
-  { value: "center", label: "Center" },
+const CAROUSEL_LAYOUTS: { value: CarouselLayout; label: string }[] = [
+  { value: "multi-browse", label: "Multi-browse" },
+  { value: "hero", label: "Hero" },
+  { value: "center-aligned-hero", label: "Center-aligned hero" },
+  { value: "uncontained", label: "Uncontained" },
 ];
 
 const COLOR_TOKENS = [
@@ -162,13 +196,13 @@ function Showcase({close} : {close?: () => void}) {
   ]);
   const [switchOn, setSwitchOn] = useState(true);
   const [sliderVal, setSliderVal] = useState(68);
+  const [outlinedSelectValue, setOutlinedSelectValue] = useState("expressive");
+  const [filledSelectValue, setFilledSelectValue] = useState("shapes");
   const [activeToolbar, setActiveToolbar] = useState("home");
   const [filledIcons, setFilledIcons] = useState(false);
   const [activeShape, setActiveShape] = useState<ExpressiveShapeName>("cookie-9");
   const [carouselLayout, setCarouselLayout] =
     useState<CarouselLayout>("multi-browse");
-  const [carouselAlignment, setCarouselAlignment] =
-    useState<CarouselAlignment>("start");
 
   // Floating elements state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -637,16 +671,13 @@ function Showcase({close} : {close?: () => void}) {
       <section className="showcase-section">
         <div className="showcase-section__header">
           <h2 className="md-headline-small" style={{ margin: 0 }}>
-            Material 3 Carousel <br />
-            <p className="text-red-500 text-xs">(wrong, rebuild later)</p>
+            Material 3 Carousel
           </h2>
-          
           <span
             className="md-body-medium"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            Enam pola layout dengan visual parallax dan ukuran item adaptif.
-            
+            4 layout resmi M3 (Multi-browse, Hero, Center-aligned hero, Uncontained) dengan keyline width-morphing
           </span>
         </div>
         <div className="showcase-carousel-options">
@@ -655,18 +686,11 @@ function Showcase({close} : {close?: () => void}) {
             value={carouselLayout}
             onChange={(value) => setCarouselLayout(value as CarouselLayout)}
           />
-          <ButtonGroup
-            options={CAROUSEL_ALIGNMENTS}
-            value={carouselAlignment}
-            onChange={(value) =>
-              setCarouselAlignment(value as CarouselAlignment)
-            }
-          />
         </div>
         <Carousel
           ariaLabel="Material 3 featured content"
           layout={carouselLayout}
-          alignment={carouselAlignment}
+          height={264}
           items={[
             {
               id: "garden",
@@ -683,7 +707,6 @@ function Showcase({close} : {close?: () => void}) {
               id: "sunset",
               label: "Evening glow",
               alt: "Illustration of a warm sunset",
-              aspectRatio: "4 / 3",
               visual: (
                 <div className="showcase-carousel-art showcase-carousel-art--sunset">
                   <Icon name="wb_twilight" size={104} filled />
@@ -695,7 +718,6 @@ function Showcase({close} : {close?: () => void}) {
               id: "ocean",
               label: "Blue horizon",
               alt: "Illustration of a blue ocean",
-              aspectRatio: "3 / 4",
               visual: (
                 <div className="showcase-carousel-art showcase-carousel-art--ocean">
                   <Icon name="water" size={112} filled />
@@ -707,10 +729,20 @@ function Showcase({close} : {close?: () => void}) {
               id: "studio",
               label: "Creative studio",
               alt: "Illustration of a creative studio",
-              aspectRatio: "16 / 9",
               visual: (
                 <div className="showcase-carousel-art showcase-carousel-art--studio">
                   <Icon name="palette" size={100} filled />
+                  <span className="showcase-carousel-art__orb" />
+                </div>
+              ),
+            },
+            {
+              id: "forest",
+              label: "Morning mist",
+              alt: "Illustration of a calm forest",
+              visual: (
+                <div className="showcase-carousel-art showcase-carousel-art--garden">
+                  <Icon name="park" size={100} filled />
                   <span className="showcase-carousel-art__orb" />
                 </div>
               ),
@@ -789,6 +821,26 @@ function Showcase({close} : {close?: () => void}) {
             trailingIcon="check_circle"
             defaultValue="Material Expressive"
             supportingText="Sudut atas membulat khas M3"
+          />
+          <Select
+            label="Outlined Select"
+            variant="outlined"
+            leadingIcon="search"
+            options={SELECT_OPTIONS}
+            value={outlinedSelectValue}
+            onChange={(value) => setOutlinedSelectValue(value)}
+            placeholder="Pilih fitur..."
+            supportingText="Keyboard navigation & ikon SVG"
+          />
+          <Select
+            label="Filled Select"
+            variant="filled"
+            options={SELECT_OPTIONS}
+            value={filledSelectValue}
+            onChange={(value) => setFilledSelectValue(value)}
+            placeholder="Pilih fitur..."
+            supportingText="Menu portal dengan scroll area"
+            menuWidth={340}
           />
         </div>
 

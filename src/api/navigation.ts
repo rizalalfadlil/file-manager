@@ -17,6 +17,7 @@ export type NavigationContextValue = {
   currentPath: string;
   standardFolders: StandardFolders | null;
   drives: DriveInfo[];
+  activeDrive: DriveInfo | undefined;
   breadcrumbs: BreadcrumbItem[];
   setBreadcrumbs: (breadcrumbs: BreadcrumbItem[]) => void;
   refreshKey: number;
@@ -107,11 +108,24 @@ export function NavigationProvider({
     },
     [navigateTo],
   );
-
+const activeDrive = currentPath
+  ? drives
+      .filter((drive) => {
+        const mountPoint = drive.mount_point.replace(/[\\/]+$/, "");
+        const path = currentPath.replace(/[\\/]+$/, "");
+        return (
+          path === mountPoint ||
+          path.startsWith(`${mountPoint}/`) ||
+          path.startsWith(`${mountPoint}\\`)
+        );
+      })
+      .sort((a, b) => b.mount_point.length - a.mount_point.length)[0]
+  : undefined;
   const value: NavigationContextValue = {
     currentPath,
     standardFolders,
     drives,
+    activeDrive,
     breadcrumbs,
     setBreadcrumbs,
     refreshKey,

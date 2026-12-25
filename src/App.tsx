@@ -22,6 +22,7 @@ import {
   ItemProperties,
 } from "./api/fs";
 import { NavigationProvider, useNavigation } from "./api/navigation";
+import { BookmarkProvider, useBookmarks } from "./api/bookmarks";
 import {
   ContextMenuTarget,
   getContextMenuItems,
@@ -40,6 +41,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DragDropProvider, DropMode, isInvalidDropTarget } from "./api/dragDrop";
 import Settings from "./components/block/Settings";
 import { PreferencesProvider, usePreferences } from "./api/preferences";
+import Bookmark from "./components/block/Bookmark";
+import Trash from "./components/block/Trash";
 
 function AppContent() {
   const { language, t } = usePreferences();
@@ -52,6 +55,7 @@ function AppContent() {
     goForward,
     goUp,
   } = useNavigation();
+  const { isBookmarked, bookmarkPaths, unbookmarkPaths } = useBookmarks();
   const [showExample, setShowExample] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -110,7 +114,7 @@ function AppContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<FileItem[]>([]);
   const [searching, setSearching] = useState(false);
-  const [currentPage, setCurrentPage] = useState<"files" | "settings">("files");
+  const [currentPage, setCurrentPage] = useState<"files" | "settings" | "bookmark" | "trash">("files");
 
 
 
@@ -284,7 +288,7 @@ function AppContent() {
     const previousClipboard = clipboard;
     const paths = actionableTargets.map((target) => target.path);
     lastWrittenClipboardKey.current = paths.join("|");
-    fsApi.writeClipboardFiles(paths).catch(() => {});
+    fsApi.writeClipboardFiles(paths).catch(() => { });
     setClipboard({
       operation,
       items: actionableTargets.map((target) => ({
@@ -429,7 +433,7 @@ function AppContent() {
       .then((fn) => {
         unlisten = fn;
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       unlisten?.();
@@ -464,15 +468,25 @@ function AppContent() {
           navigateTo(target.path);
         }
       },
+      onOpenWith: (target) => {
+        fsApi.openWith(target.path).catch((error) =>
+          showSnackbar(t("Failed to open item: {error}", { error }), "error"),
+        );
+      },
       onRename: openRenameDialog,
       onProperties: openPropertiesDialog,
       onCopy: copyItems,
       onCut: cutItems,
+      onBookmark: (targets) =>
+        bookmarkPaths(targets.map((target) => target.path)),
+      onUnbookmark: (targets) =>
+        unbookmarkPaths(targets.map((target) => target.path)),
       onDelete: deleteSelectedItems,
       onPaste: pasteItems,
       onRefresh: refresh,
     },
     t,
+    isBookmarked,
   );
 
   useEffect(() => {
@@ -503,6 +517,19 @@ function AppContent() {
     if (file.length !== 1) return;
     openItem(file[0]);
   };
+
+  const openBookmarkItem = (path: string, isDir: boolean) => {
+    if (isDir) {
+      navigateTo(path);
+      setMobileSidebarOpen(false);
+      setCurrentPage("files");
+      return;
+    }
+    fsApi.openItem(path).catch((error) =>
+      showSnackbar(t("Failed to open item: {error}", { error }), "error"),
+    );
+  };
+
   const pasteIntoCurrentSelection = () =>
     pasteItems(
       file.length === 1 && file[0].is_dir ? file[0].path : currentPath,
@@ -745,7 +772,9 @@ function AppContent() {
       onDelete={deleteSelectedItems}
       showSnackbar={showSnackbar}
     />),
-    "settings": <Settings />
+    "settings": <Settings />,
+    "bookmark": <Bookmark onOpenItem={openBookmarkItem} />,
+    "trash": <Trash />
   }
 
   return (
@@ -758,260 +787,262 @@ function AppContent() {
         handleDropFiles,
       }}
     >
-    <div className="select-none" onContextMenu={(e) => e.preventDefault()}>
-      <Search
-        dialogOpen={dialogOpen}
-        setDialogOpen={setDialogOpen}
-        dialogOrigin={dialogOrigin}
-        dialogTitle={dialogTitle}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        searchResults={searchResults}
-        searching={searching}
-        navigateTo={navigateTo}
-      />
-      <ContextMenu
-        open={contextMenu.open}
-        x={contextMenu.x}
-        y={contextMenu.y}
-        onClose={() => setContextMenu((menu) => ({ ...menu, open: false }))}
-        items={contextMenuItems}
-      />
-      <ProgressSnackbar
-        open={progressSnack.open}
-        message={progressSnack.message}
-        subMessage={progressSnack.subMessage}
-        progress={progressSnack.progress}
-        icon="sync"
-        actionLabel={t("Cancel operation")}
-        onAction={() => {
-          cancelOperation.current = true;
-        }}
-        onClose={() =>
-          setProgressSnack((previous) => ({ ...previous, open: false }))
-        }
-      />
-      <Dialog
-        open={renameOpen}
-        onClose={() => setRenameOpen(false)}
-        originRect={actionDialogOrigin}
-        title={t("Rename {name}", { name: contextTargets[0]?.name ?? "" })}
-        actions={
-          <>
-            <Button
-              onClick={() => {
-                if (contextTargets.length !== 1) return;
-                renameContextTarget(contextTargets[0], renameValue, t)
-                  .then(() => {
-                    setRenameOpen(false);
-                    refresh();
-                    showSnackbar(t("Item renamed successfully"), "edit");
-                  })
-                  .catch((error) =>
-                    showSnackbar(t("Failed to rename: {error}", { error }), "error"),
-                  );
-              }}
-            >
-              {t("Rename")}
-            </Button>
-            <Button variant="text" onClick={() => setRenameOpen(false)}>
-              {t("Cancel")}
-            </Button>
-          </>
-        }
-      >
-        <TextField
-          label=""
-          leadingIcon="edit"
-          value={renameValue}
-          onChange={(event) => setRenameValue(event.target.value)}
+      <div className="select-none" onContextMenu={(e) => e.preventDefault()}>
+        <Search
+          dialogOpen={dialogOpen}
+          setDialogOpen={setDialogOpen}
+          dialogOrigin={dialogOrigin}
+          dialogTitle={dialogTitle}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          searchResults={searchResults}
+          searching={searching}
+          navigateTo={navigateTo}
         />
-      </Dialog>
-      <Dialog
-        open={propertiesOpen}
-        onClose={() => setPropertiesOpen(false)}
-        originRect={actionDialogOrigin}
-        title={
-          contextTargets.length > 1
-            ? t("Properties ({count} items)", { count: contextTargets.length })
-            : t("{name} Properties", { name: contextTargets[0]?.name ?? "" })
-        }
-        maxWidth={720}
-        actions={<Button onClick={() => setPropertiesOpen(false)}>{t("OK")}</Button>}
-      >
-        {propertiesLoading ? (
-          <LinearProgress />
-        ) : (
-          <div className="flex flex-col gap-6 max-h-[60dvh] overflow-y-auto">
-            {propertiesItems.map((item) => (
-              <section key={item.target.path}>
-                {"error" in item ? (
-                  <p className="text-sm text-error">
-                    {item.target.name}: {item.error}
-                  </p>
-                ) : (
-                  <>
-                    {item.thumbnail && (
-                      <img
-                        src={item.thumbnail}
-                        alt={item.properties.name}
-                        className="w-full h-40 object-contain rounded-md mb-4"
-                      />
-                    )}
-                    <table className="w-full text-sm">
-                      <tbody>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">{t("Name")}</td>
-                          <td className="break-all">{item.properties.name}</td>
-                        </tr>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">{t("Path")}</td>
-                          <td className="break-all">{item.properties.path}</td>
-                        </tr>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">{t("Type")}</td>
-                          <td>
-                            {t(
-                              item.properties.type === "folder"
-                                ? "Folder"
-                                : `${item.properties.type[0]?.toUpperCase() ?? ""}${item.properties.type.slice(1)}`,
-                            )}
-                            {item.properties.extension
-                              ? ` (.${item.properties.extension})`
-                              : ""}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">{t("Size")}</td>
-                          <td>
-                            {item.properties.is_dir
-                              ? t("{count} items", { count: item.properties.item_count ?? 0 })
-                              : formatBytes(item.properties.size)}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">{t("Created")}</td>
-                          <td>{formatTimestamp(item.properties.created)}</td>
-                        </tr>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">
-                            {t("Last Modified")}
-                          </td>
-                          <td>{formatTimestamp(item.properties.modified)}</td>
-                        </tr>
-                        <tr>
-                          <td className="font-semibold pr-4 py-1">
-                            {t("Permissions")}
-                          </td>
-                          <td>{item.properties.permissions || "-"}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </>
-                )}
-              </section>
-            ))}
-          </div>
-        )}
-      </Dialog>
-      <Snackbar
-        open={snackbar.open}
-        message={snackbar.message}
-        icon={snackbar.icon}
-        actionLabel={snackbar.actionLabel}
-        duration={snackbar.actionLabel ? 8000 : 4000}
-        onAction={() => {
-          if (undoAction) void undoAction();
-        }}
-        onClose={() => {
-          setUndoAction(null);
-          setSnackbar((current) => ({ ...current, open: false }));
-        }}
-      />
-      {showExample ? (
-        <Showcase close={() => setShowExample(false)} />
-      ) : (
-        <div className="background h-dvh select-none flex flex-col">
-          <div className="app-layout flex gap-4 h-full grow items-stretch">
-            <button
-              type="button"
-              className={`mobile-sidebar-scrim ${mobileSidebarOpen ? "is-open" : ""}`}
-              aria-label={t("Close navigation menu")}
-              aria-hidden={!mobileSidebarOpen}
-              tabIndex={mobileSidebarOpen ? 0 : -1}
-              onClick={() => setMobileSidebarOpen(false)}
-            />
-            <Sidebar
-              mobileOpen={mobileSidebarOpen}
-              onCloseMobile={() => setMobileSidebarOpen(false)}
-              openSettings={() => setCurrentPage("settings")}
-              returnHome={() => setCurrentPage("files")}
-              state={state()}
-              clipboard={clipboard}
-              selectedItems={file}
-              onCutSelected={() => cutItems(file.map(toMenuTarget))}
-              onCopySelected={() => copyItems(file.map(toMenuTarget))}
-              onDeleteSelected={() =>
-                deleteSelectedItems(file.map(toMenuTarget))
-              }
-              onPaste={pasteIntoCurrentSelection}
-              onOpenSelected={openSelected}
-              onContextMenu={(target, x, y) =>
-                openContextMenu([target], target.path, x, y)
-              }
-            />
-            <div className="section grow app-workspace">
-              <header className="app-header flex items-center justify-start gap-4 *:truncate">
-                <Button
-                  className="app-menu-toggle"
-                  icon="menu"
-                  shape="icon"
-                  variant="tonal"
-                  size="lg"
-                  aria-label={t("Open navigation menu")}
-                  onClick={() => setMobileSidebarOpen(true)}
-                />
-                <Button
-                  icon="search"
-                  size="lg"
-                  align="start"
-                  variant="tonal"
-                  className="app-search-button grow"
-                  shortcut="ctrl + k"
-                  onClick={(e) => openDialogFrom(e, t("Search Folder"))}
-                >
-                  {t("Search this folder")}
-                </Button>
-                <Button
-                  className="app-terminal-button"
-                  icon="terminal"
-                  size="lg"
-                  align="start"
-                  shortcut="`"
-                  onClick={() =>
-                    currentPath &&
-                    fsApi.openTerminal(currentPath).catch((error) =>
-                      showSnackbar(
-                        t("Failed to open terminal: {error}", { error }),
-                        "error",
-                      ),
-                    )
-                  }
-                >
-                  {t("Terminal")}
-                </Button>
-              </header>
-              <main
-                className="section grow overflow-hidden app-file-panel"
-                style={{ backgroundColor: "var(--md-sys-color-background)" }}
+        <ContextMenu
+          open={contextMenu.open}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu((menu) => ({ ...menu, open: false }))}
+          items={contextMenuItems}
+        />
+        <ProgressSnackbar
+          open={progressSnack.open}
+          message={progressSnack.message}
+          subMessage={progressSnack.subMessage}
+          progress={progressSnack.progress}
+          icon="sync"
+          actionLabel={t("Cancel operation")}
+          onAction={() => {
+            cancelOperation.current = true;
+          }}
+          onClose={() =>
+            setProgressSnack((previous) => ({ ...previous, open: false }))
+          }
+        />
+        <Dialog
+          open={renameOpen}
+          onClose={() => setRenameOpen(false)}
+          originRect={actionDialogOrigin}
+          title={t("Rename {name}", { name: contextTargets[0]?.name ?? "" })}
+          actions={
+            <>
+              <Button
+                onClick={() => {
+                  if (contextTargets.length !== 1) return;
+                  renameContextTarget(contextTargets[0], renameValue, t)
+                    .then(() => {
+                      setRenameOpen(false);
+                      refresh();
+                      showSnackbar(t("Item renamed successfully"), "edit");
+                    })
+                    .catch((error) =>
+                      showSnackbar(t("Failed to rename: {error}", { error }), "error"),
+                    );
+                }}
               >
-                {renderPage[currentPage]}
-              </main>
+                {t("Rename")}
+              </Button>
+              <Button variant="text" onClick={() => setRenameOpen(false)}>
+                {t("Cancel")}
+              </Button>
+            </>
+          }
+        >
+          <TextField
+            label=""
+            leadingIcon="edit"
+            value={renameValue}
+            onChange={(event) => setRenameValue(event.target.value)}
+          />
+        </Dialog>
+        <Dialog
+          open={propertiesOpen}
+          onClose={() => setPropertiesOpen(false)}
+          originRect={actionDialogOrigin}
+          title={
+            contextTargets.length > 1
+              ? t("Properties ({count} items)", { count: contextTargets.length })
+              : t("{name} Properties", { name: contextTargets[0]?.name ?? "" })
+          }
+          maxWidth={720}
+          actions={<Button onClick={() => setPropertiesOpen(false)}>{t("OK")}</Button>}
+        >
+          {propertiesLoading ? (
+            <LinearProgress />
+          ) : (
+            <div className="flex flex-col gap-6 max-h-[60dvh] overflow-y-auto">
+              {propertiesItems.map((item) => (
+                <section key={item.target.path}>
+                  {"error" in item ? (
+                    <p className="text-sm text-error">
+                      {item.target.name}: {item.error}
+                    </p>
+                  ) : (
+                    <>
+                      {item.thumbnail && (
+                        <img
+                          src={item.thumbnail}
+                          alt={item.properties.name}
+                          className="w-full h-40 object-contain rounded-md mb-4"
+                        />
+                      )}
+                      <table className="w-full text-sm">
+                        <tbody>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">{t("Name")}</td>
+                            <td className="break-all">{item.properties.name}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">{t("Path")}</td>
+                            <td className="break-all">{item.properties.path}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">{t("Type")}</td>
+                            <td>
+                              {t(
+                                item.properties.type === "folder"
+                                  ? "Folder"
+                                  : `${item.properties.type[0]?.toUpperCase() ?? ""}${item.properties.type.slice(1)}`,
+                              )}
+                              {item.properties.extension
+                                ? ` (.${item.properties.extension})`
+                                : ""}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">{t("Size")}</td>
+                            <td>
+                              {item.properties.is_dir
+                                ? t("{count} items", { count: item.properties.item_count ?? 0 })
+                                : formatBytes(item.properties.size)}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">{t("Created")}</td>
+                            <td>{formatTimestamp(item.properties.created)}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">
+                              {t("Last Modified")}
+                            </td>
+                            <td>{formatTimestamp(item.properties.modified)}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold pr-4 py-1">
+                              {t("Permissions")}
+                            </td>
+                            <td>{item.properties.permissions || "-"}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+        </Dialog>
+        <Snackbar
+          open={snackbar.open}
+          message={snackbar.message}
+          icon={snackbar.icon}
+          actionLabel={snackbar.actionLabel}
+          duration={snackbar.actionLabel ? 8000 : 4000}
+          onAction={() => {
+            if (undoAction) void undoAction();
+          }}
+          onClose={() => {
+            setUndoAction(null);
+            setSnackbar((current) => ({ ...current, open: false }));
+          }}
+        />
+        {showExample ? (
+          <Showcase close={() => setShowExample(false)} />
+        ) : (
+          <div className="background h-dvh select-none flex flex-col">
+            <div className="app-layout flex gap-4 h-full grow items-stretch">
+              <button
+                type="button"
+                className={`mobile-sidebar-scrim ${mobileSidebarOpen ? "is-open" : ""}`}
+                aria-label={t("Close navigation menu")}
+                aria-hidden={!mobileSidebarOpen}
+                tabIndex={mobileSidebarOpen ? 0 : -1}
+                onClick={() => setMobileSidebarOpen(false)}
+              />
+              <Sidebar
+                mobileOpen={mobileSidebarOpen}
+                onCloseMobile={() => setMobileSidebarOpen(false)}
+                openSettings={() => setCurrentPage("settings")}
+                openBookmark={() => setCurrentPage("bookmark")}
+                openTrash={() => setCurrentPage("trash")}
+                returnHome={() => setCurrentPage("files")}
+                state={state()}
+                clipboard={clipboard}
+                selectedItems={file}
+                onCutSelected={() => cutItems(file.map(toMenuTarget))}
+                onCopySelected={() => copyItems(file.map(toMenuTarget))}
+                onDeleteSelected={() =>
+                  deleteSelectedItems(file.map(toMenuTarget))
+                }
+                onPaste={pasteIntoCurrentSelection}
+                onOpenSelected={openSelected}
+                onContextMenu={(target, x, y) =>
+                  openContextMenu([target], target.path, x, y)
+                }
+              />
+              <div className="section grow app-workspace">
+                <header className="app-header flex items-center justify-start gap-4 *:truncate">
+                  <Button
+                    className="app-menu-toggle"
+                    icon="menu"
+                    shape="icon"
+                    variant="tonal"
+                    size="lg"
+                    aria-label={t("Open navigation menu")}
+                    onClick={() => setMobileSidebarOpen(true)}
+                  />
+                  <Button
+                    icon="search"
+                    size="lg"
+                    align="start"
+                    variant="tonal"
+                    className="app-search-button grow"
+                    shortcut="ctrl + k"
+                    onClick={(e) => openDialogFrom(e, t("Search Folder"))}
+                  >
+                    {t("Search this folder")}
+                  </Button>
+                  <Button
+                    className="app-terminal-button"
+                    icon="terminal"
+                    size="lg"
+                    align="start"
+                    shortcut="`"
+                    onClick={() =>
+                      currentPath &&
+                      fsApi.openTerminal(currentPath).catch((error) =>
+                        showSnackbar(
+                          t("Failed to open terminal: {error}", { error }),
+                          "error",
+                        ),
+                      )
+                    }
+                  >
+                    {t("Terminal")}
+                  </Button>
+                </header>
+                <main
+                  className="section grow overflow-hidden app-file-panel"
+                  style={{ backgroundColor: "var(--md-sys-color-background)" }}
+                >
+                  {renderPage[currentPage]}
+                </main>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
     </DragDropProvider>
   );
 }
@@ -1020,7 +1051,9 @@ export default function App() {
   return (
     <PreferencesProvider>
       <NavigationProvider>
-        <AppContent />
+        <BookmarkProvider>
+          <AppContent />
+        </BookmarkProvider>
       </NavigationProvider>
     </PreferencesProvider>
   );

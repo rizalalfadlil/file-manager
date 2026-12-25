@@ -13,3 +13,35 @@ This template should help get you started developing with Tauri, React and Types
 - pinned files
 ### Additional Features
 - Browse Archive Files
+
+## Getting Started
+
+### Prerequisites
+- [Rust](https://www.rust-lang.org/)
+- [Node.js](https://nodejs.org/)
+- [Tauri CLI](https://tauri.app/v1/guides/getting-started/prerequisites)
+
+### Installation
+1. Clone the repository:
+   ```bash
+   git clone <your-repo-url>
+   cd fm
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Run the application in development mode:
+   ```bash
+   npm run tauri dev
+   ```
+4. Build the production application:
+   ```bash
+   npm run tauri build
+   ```
+
+## Project Structure
+- `src/`: Frontend source code (React + TypeScript)
+- `src-tauri/`: Backend source code (Rust)
+- `public/`: Static assets
+

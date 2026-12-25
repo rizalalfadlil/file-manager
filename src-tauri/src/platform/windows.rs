@@ -52,6 +52,22 @@ pub fn open_in_terminal(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed to open terminal: {e}"))
 }
 
+pub fn open_with(path: &Path) -> Result<(), String> {
+    if path.is_dir() {
+        return Command::new("explorer.exe")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to open folder in Explorer: {e}"));
+    }
+
+    Command::new("rundll32.exe")
+        .args(["shell32.dll,OpenAs_RunDLL", &path.to_string_lossy()])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open 'Open with' dialog: {e}"))
+}
+
 pub fn start_external_drag(
     window: &tauri::WebviewWindow,
     paths: Vec<PathBuf>,

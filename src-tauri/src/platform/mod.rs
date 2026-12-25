@@ -23,6 +23,10 @@ pub fn open_in_terminal(path: &Path) -> Result<(), String> {
     imp::open_in_terminal(path)
 }
 
+pub fn open_with(path: &Path) -> Result<(), String> {
+    imp::open_with(path)
+}
+
 pub fn start_external_drag(
     window: &tauri::WebviewWindow,
     paths: Vec<PathBuf>,

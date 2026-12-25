@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::commands::browse::entry_to_dto;
-use crate::models::FileItemDto;
+use crate::models::{FileItemDto, TrashItemDto};
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     fs::create_dir_all(dst)
@@ -111,8 +111,8 @@ pub async fn rename_item(path: String, new_name: String) -> Result<FileItemDto, 
             return Err(format!("Target already exists: {}", dst.display()));
         }
         fs::rename(&src, &dst).map_err(|e| format!("Failed to rename '{path}': {e}"))?;
-        let meta = fs::metadata(&dst)
-            .map_err(|e| format!("Failed to read renamed item metadata: {e}"))?;
+        let meta =
+            fs::metadata(&dst).map_err(|e| format!("Failed to read renamed item metadata: {e}"))?;
         Ok(entry_to_dto(&dst, &meta))
     })
     .await
@@ -127,9 +127,7 @@ pub async fn copy_items(
     tauri::async_runtime::spawn_blocking(move || {
         let dest = PathBuf::from(&destination_dir);
         if !dest.is_dir() {
-            return Err(format!(
-                "Destination is not a directory: {destination_dir}"
-            ));
+            return Err(format!("Destination is not a directory: {destination_dir}"));
         }
 
         let mut created = Vec::with_capacity(sources.len());
@@ -142,9 +140,7 @@ pub async fn copy_items(
 
             if src.is_dir() {
                 if target.starts_with(&src) {
-                    return Err(format!(
-                        "Cannot copy folder '{src_str}' into itself"
-                    ));
+                    return Err(format!("Cannot copy folder '{src_str}' into itself"));
                 }
                 copy_dir_recursive(&src, &target)?;
             } else {
@@ -169,9 +165,7 @@ pub async fn move_items(
     tauri::async_runtime::spawn_blocking(move || {
         let dest = PathBuf::from(&destination_dir);
         if !dest.is_dir() {
-            return Err(format!(
-                "Destination is not a directory: {destination_dir}"
-            ));
+            return Err(format!("Destination is not a directory: {destination_dir}"));
         }
 
         let mut moved = Vec::with_capacity(sources.len());
@@ -279,7 +273,6 @@ pub async fn restore_from_trash(ids: Vec<String>) -> Result<(), String> {
                 not(target_os = "macos"),
                 not(target_os = "ios"),
                 not(target_os = "android"),
-
             )
         ))]
         {
@@ -302,7 +295,6 @@ pub async fn restore_from_trash(ids: Vec<String>) -> Result<(), String> {
                 not(target_os = "macos"),
                 not(target_os = "ios"),
                 not(target_os = "android"),
-
             )
         )))]
         {
@@ -312,6 +304,104 @@ pub async fn restore_from_trash(ids: Vec<String>) -> Result<(), String> {
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn list_trash() -> Result<Vec<TrashItemDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android")
+            )
+        ))]
+        {
+            trash::os_limited::list()
+                .map_err(|error| format!("Failed to list Trash: {error}"))?
+                .into_iter()
+                .map(|item| {
+                    let size = trash::os_limited::metadata(&item)
+                        .map_err(|error| format!("Failed to read Trash item metadata: {error}"))?
+                        .size;
+                    let (size_bytes, entry_count) = match size {
+                        trash::TrashItemSize::Bytes(bytes) => (Some(bytes), None),
+                        trash::TrashItemSize::Entries(count) => (None, Some(count)),
+                    };
+                    Ok(TrashItemDto {
+                        id: item.id.to_string_lossy().into_owned(),
+                        name: item.name.to_string_lossy().into_owned(),
+                        original_path: item.original_path().to_string_lossy().into_owned(),
+                        size_bytes,
+                        entry_count,
+                        time_deleted: item.time_deleted,
+                    })
+                })
+                .collect()
+        }
+        #[cfg(not(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android")
+            )
+        )))]
+        {
+            Err("Listing Trash is not supported on this platform".to_string())
+        }
+    })
+    .await
+    .map_err(|error| format!("Task join error: {error}"))?
+}
+
+#[tauri::command]
+pub async fn delete_from_trash(ids: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if ids.is_empty() {
+            return Ok(());
+        }
+
+        #[cfg(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android")
+            )
+        ))]
+        {
+            let requested: std::collections::HashSet<_> = ids.into_iter().collect();
+            let items: Vec<_> = trash::os_limited::list()
+                .map_err(|error| format!("Failed to inspect Trash: {error}"))?
+                .into_iter()
+                .filter(|item| requested.contains(&item.id.to_string_lossy().into_owned()))
+                .collect();
+            if items.len() != requested.len() {
+                return Err("Some selected items are no longer available in Trash".to_string());
+            }
+            trash::os_limited::purge_all(items)
+                .map_err(|error| format!("Failed to permanently delete Trash items: {error}"))
+        }
+        #[cfg(not(any(
+            target_os = "windows",
+            all(
+                unix,
+                not(target_os = "macos"),
+                not(target_os = "ios"),
+                not(target_os = "android")
+            )
+        )))]
+        {
+            Err("Permanently deleting Trash items is not supported on this platform".to_string())
+        }
+    })
+    .await
+    .map_err(|error| format!("Task join error: {error}"))?
 }
 
 #[tauri::command]
@@ -337,8 +427,8 @@ pub async fn delete_permanently(paths: Vec<String>) -> Result<(), String> {
 pub async fn write_clipboard_files(paths: Vec<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         use clipboard_rs::{Clipboard, ClipboardContext};
-        let ctx = ClipboardContext::new()
-            .map_err(|e| format!("Failed to open system clipboard: {e}"))?;
+        let ctx =
+            ClipboardContext::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
         let valid: Vec<String> = paths
             .into_iter()
             .filter(|p| Path::new(p).exists())
@@ -357,8 +447,8 @@ pub async fn write_clipboard_files(paths: Vec<String>) -> Result<(), String> {
 pub async fn read_clipboard_files() -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use clipboard_rs::{Clipboard, ClipboardContext, ContentFormat};
-        let ctx = ClipboardContext::new()
-            .map_err(|e| format!("Failed to open system clipboard: {e}"))?;
+        let ctx =
+            ClipboardContext::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
         if !ctx.has(ContentFormat::Files) {
             return Ok(Vec::new());
         }
@@ -390,10 +480,7 @@ pub async fn read_clipboard_files() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-pub fn start_external_drag(
-    window: tauri::WebviewWindow,
-    paths: Vec<String>,
-) -> Result<(), String> {
+pub fn start_external_drag(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {
     let resolved: Vec<PathBuf> = paths
         .into_iter()
         .filter_map(|p| {

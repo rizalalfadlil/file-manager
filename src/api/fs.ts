@@ -74,6 +74,22 @@ export type ItemProperties = {
   extension: string | null;
 };
 
+export type TrashItem = {
+  id: string;
+  name: string;
+  original_path: string;
+  size_bytes: number | null;
+  entry_count: number | null;
+  time_deleted: number;
+};
+
+export type LargeFileScanBatch = {
+  files: FileItem[];
+  pending_directories: string[];
+  scanned_directories: number;
+  warnings: { path: string; error: string }[];
+};
+
 export type SystemThemeInfo = {
   mode: "light" | "dark";
   accent_color: string;
@@ -122,6 +138,12 @@ export const fsApi = {
   getSystemTheme: () =>
     invoke<SystemThemeInfo>("get_system_theme"),
 
+  scanLargeFilesBatch: (directories: string[], minimumSize: number) =>
+    invoke<LargeFileScanBatch>("scan_large_files_batch", {
+      directories,
+      minimumSize,
+    }),
+
   // File operations API (ready for future frontend integration)
   createFile: (path: string) =>
     invoke<FileItem>("create_file", { path }),
@@ -144,6 +166,12 @@ export const fsApi = {
   restoreFromTrash: (ids: string[]) =>
     invoke<void>("restore_from_trash", { ids }),
 
+  listTrash: () =>
+    invoke<TrashItem[]>("list_trash"),
+
+  deleteFromTrash: (ids: string[]) =>
+    invoke<void>("delete_from_trash", { ids }),
+
   deletePermanently: (paths: string[]) =>
     invoke<void>("delete_permanently", { paths }),
 
@@ -156,4 +184,7 @@ export const fsApi = {
 
   startExternalDrag: (paths: string[]) =>
     invoke<void>("start_external_drag", { paths }),
+
+  openWith: (path: string) =>
+    invoke<void>("open_with", { path }),
 };

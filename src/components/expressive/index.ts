@@ -4,6 +4,7 @@ export * from "./Button";
 export * from "./Card";
 export * from "./Chips";
 export * from "./Controls";
+export * from "./Select";
 export * from "./LoadingIndicator";
 export * from "./ProgressIndicator";
 export * from "./Dialog";

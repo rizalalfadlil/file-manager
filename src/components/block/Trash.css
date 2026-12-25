@@ -1,0 +1,310 @@
+.trash-page-scroll {
+  color: var(--md-sys-color-on-background);
+  min-height: 100%;
+}
+
+.trash-page-scroll.md-scroll-area {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  height: 0;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.trash-page-scroll .md-scroll-viewport {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.trash-page-scroll > .md-scroll-viewport > .md-scroll-content {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+}
+
+.trash-page__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.trash-page__eyebrow {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: var(--md-sys-color-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.trash-page__summary {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.trash-page__summary-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.trash-page__summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trash-page__summary strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trash-page__summary div span {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.75rem;
+}
+
+.trash-page__tabs {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.trash-page__notice {
+  border-inline-start: 4px solid var(--md-sys-color-primary);
+}
+
+.trash-page__notice .md-card__body {
+  align-items: center;
+}
+
+.trash-page__notice p {
+  margin-top: 4px;
+}
+
+.trash-page__scan-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.8rem;
+}
+
+.trash-page__warnings {
+  padding: 12px 16px;
+  border: 1px solid var(--md-sys-color-error);
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-error-container);
+}
+
+.trash-page__warnings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.trash-page__warnings ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.trash-page__warnings-scroll {
+  margin-top: 10px;
+}
+
+.trash-page__warnings li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.trash-page__warnings li span:last-child {
+  opacity: 0.75;
+}
+
+.trash-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trash-page__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trash-file-row {
+  display: grid;
+  grid-template-columns: 22px 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-lowest);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.trash-file-row:hover {
+  transform: translateY(-1px);
+  border-color: var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.trash-file-row.is-selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary-container);
+}
+
+.trash-file-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--md-sys-color-primary);
+}
+
+.trash-file-row__icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.trash-file-row__details,
+.trash-file-row__meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trash-file-row__details strong,
+.trash-file-row__details span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-file-row__details strong,
+.trash-file-row__meta strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.trash-file-row__details span,
+.trash-file-row__meta span {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.75rem;
+}
+
+.trash-file-row__meta {
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.trash-page__empty {
+  display: flex;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  border: 1px dashed var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+.trash-page__empty > strong {
+  color: var(--md-sys-color-on-surface);
+}
+
+.trash-page__empty > span {
+  max-width: 38rem;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 720px) {
+  .trash-page__header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .trash-page__summary {
+    align-self: flex-start;
+  }
+
+  .trash-page__notice .md-card__body {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .trash-page__notice .md-card__body > div {
+    flex: 1 1 calc(100% - 40px);
+  }
+
+  .trash-page__notice .md-card__body > button {
+    margin-inline-start: 34px;
+  }
+}
+
+@media (max-width: 520px) {
+  .trash-file-row {
+    grid-template-columns: 20px 36px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .trash-file-row__icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .trash-file-row__meta {
+    grid-column: 3;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .trash-page__actions > div:last-child {
+    width: 100%;
+  }
+}
+
+@media (min-width: 640px) {
+  .trash-page-scroll > .md-scroll-viewport > .md-scroll-content {
+    gap: 24px;
+    padding: 32px;
+  }
+}

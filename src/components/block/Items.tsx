@@ -21,6 +21,7 @@ import NavigationBreadcrumb from "./NavigationBreadcrumb";
 import File from "./File";
 import HomeCard from "./HomeCard";
 import { ContextMenuTarget } from "../../api/menu";
+import { useBookmarks } from "../../api/bookmarks";
 import { usePreferences } from "../../api/preferences";
 import { isInvalidDropTarget, useDragDrop } from "../../api/dragDrop";
 
@@ -58,6 +59,7 @@ export default function Items({
     openItem,
   } = useNavigation();
   const dragDrop = useDragDrop();
+  const { isBookmarked, bookmarkPaths, unbookmarkPaths } = useBookmarks();
   const { language, t } = usePreferences();
   const DISPLAY_OPTIONS: {
     value: "list" | "grid";
@@ -619,6 +621,15 @@ export default function Items({
   const selectedItem = selectedFile[0]
     ? items.find((f) => f.id === selectedFile[0])
     : undefined;
+  const selectedBookmarkPaths = items
+    .filter((item) => selectedSet.has(item.id))
+    .map((item) => item.path);
+  const allSelectedBookmarked =
+    selectedBookmarkPaths.length > 0 &&
+    selectedBookmarkPaths.every((path) => isBookmarked(path));
+  const bookmarkActionLabel = allSelectedBookmarked
+    ? t("Remove Bookmark")
+    : t("Bookmark");
 
   const isHomeFolder =
     Boolean(standardFolders?.home) && currentPath === standardFolders?.home;
@@ -669,6 +680,30 @@ export default function Items({
                 openTargetItem(selectedItem);
               }
             },
+          },
+          {
+            id: "open-with",
+            icon: "open_with",
+            ariaLabel: selectedItem?.is_dir
+              ? t("Open in System Explorer")
+              : t("Open with..."),
+            disabled: selectedFile.length !== 1,
+            onClick: () => {
+              if (selectedItem) {
+                void fsApi.openWith(selectedItem.path);
+              }
+            },
+          },
+          {
+            id: "bookmark",
+            icon: allSelectedBookmarked ? "bookmark_remove" : "bookmark_add",
+            ariaLabel: bookmarkActionLabel,
+            active: allSelectedBookmarked,
+            disabled: selectedFile.length === 0,
+            onClick: () =>
+              allSelectedBookmarked
+                ? unbookmarkPaths(selectedBookmarkPaths)
+                : bookmarkPaths(selectedBookmarkPaths),
           },
           {
             id: "copy",
@@ -871,6 +906,7 @@ export default function Items({
                     file={file}
                     thumbnail={thumbnails[file.path]}
                     isSelected={selectedSet.has(file.id)}
+                    isBookmarked={isBookmarked(file.path)}
                     isDropTarget={file.is_dir && dragDrop?.dropTargetPath === file.path}
                     sortBy={sortBy}
                     trailingText={trailingText}

@@ -79,6 +79,30 @@ pub struct ItemProperties {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrashItemDto {
+    pub id: String,
+    pub name: String,
+    pub original_path: String,
+    pub size_bytes: Option<u64>,
+    pub entry_count: Option<usize>,
+    pub time_deleted: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanWarning {
+    pub path: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LargeFileScanBatch {
+    pub files: Vec<FileItemDto>,
+    pub pending_directories: Vec<String>,
+    pub scanned_directories: usize,
+    pub warnings: Vec<ScanWarning>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemThemeInfo {
     pub mode: String,
     pub accent_color: String,

@@ -1,7 +1,15 @@
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
-export type TooltipPlacement = "top" | "bottom" | "left" | "right";
+export type TooltipPlacement =
+  | "top"
+  | "bottom"
+  | "left"
+  | "right"
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
 
 export interface TooltipProps {
   /** Simple text or rich title */
@@ -17,6 +25,10 @@ const ORIGIN_OFFSET: Record<TooltipPlacement, { x: number; y: number }> = {
   bottom: { x: 0, y: -6 },
   left: { x: 6, y: 0 },
   right: { x: -6, y: 0 },
+  "top-left": { x: 0, y: 6 },
+  "top-right": { x: 0, y: 6 },
+  "bottom-left": { x: 0, y: -6 },
+  "bottom-right": { x: 0, y: -6 },
 };
 
 export const Tooltip: React.FC<TooltipProps> = ({

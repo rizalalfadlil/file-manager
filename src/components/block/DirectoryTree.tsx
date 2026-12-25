@@ -9,6 +9,7 @@ import { isInvalidDropTarget, useDragDrop } from "../../api/dragDrop";
 
 type DirectoryTreeProps = {
   expandTree: boolean;
+  onNavigate?: (path: string) => void;
   onContextMenu: (target: ContextMenuTarget, x: number, y: number) => void;
 };
 
@@ -166,10 +167,11 @@ function TreeBranchItem({
 
 export default function DirectoryTree({
   expandTree,
+  onNavigate: onNavigateProp,
   onContextMenu,
 }: DirectoryTreeProps) {
-  const { currentPath, standardFolders, drives, navigateTo: onNavigate } =
-    useNavigation();
+  const { currentPath, standardFolders, drives, navigateTo } = useNavigation();
+  const onNavigate = onNavigateProp ?? navigateTo;
   const { t } = usePreferences();
   const [pcExpanded, setPcExpanded] = useState(true);
 
@@ -251,7 +253,7 @@ export default function DirectoryTree({
                 currentPath={currentPath}
                 onNavigate={onNavigate}
                 onContextMenu={onContextMenu}
-                defaultIcon="hard_disk"
+                defaultIcon={drive.is_removable ? "usb" : "hard_disk"}
               />
             ))}
           </motion.div>

@@ -2,7 +2,13 @@ import React from "react";
 import { Icon } from "./Icon";
 import { usePreferences } from "../../api/preferences";
 
-export type ButtonVariant = "filled" | "tonal" | "elevated" | "outlined" | "text";
+export type ButtonVariant =
+  | "filled"
+  | "tonal"
+  | "elevated"
+  | "outlined"
+  | "text"
+  | "danger";
 export type ButtonSize = "xs" | "sm" | "md" | "lg" | "xl";
 export type ButtonShape = "round" | "square" | "icon";
 export type ButtonAlign = "center" | "start" | "end";
@@ -69,7 +75,7 @@ export const Button: React.FC<ButtonProps> = ({
 export interface SplitButtonProps {
   label: string;
   icon?: string;
-  variant?: "filled" | "tonal" | "outlined";
+  variant?: "filled" | "tonal" | "outlined" | "danger";
   size?: ButtonSize;
   onPrimaryClick?: () => void;
   onMenuClick?: () => void;

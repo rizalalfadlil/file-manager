@@ -10,9 +10,12 @@ use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::models::{
-    BreadcrumbItem, DirListing, DriveInfo, FileItemDto, ItemProperties, StandardFolders, TreeNode,
+    BreadcrumbItem, DirListing, DriveInfo, FileItemDto, ItemProperties, LargeFileScanBatch,
+    ScanWarning, StandardFolders, TreeNode,
 };
 use crate::platform;
+
+const MAX_SCAN_DIRECTORIES_PER_BATCH: usize = 24;
 
 fn to_unix_ms(time: std::io::Result<SystemTime>) -> Option<u64> {
     time.ok()
@@ -183,11 +186,7 @@ pub fn list_drives() -> Result<Vec<DriveInfo>, String> {
             };
 
             DriveInfo {
-                name: if name.is_empty() {
-                    mount.clone()
-                } else {
-                    name
-                },
+                name: if name.is_empty() { mount.clone() } else { name },
                 mount_point: mount,
                 total_space: total,
                 available_space: available,
@@ -203,10 +202,7 @@ pub fn list_drives() -> Result<Vec<DriveInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn list_directory(
-    path: String,
-    show_hidden: Option<bool>,
-) -> Result<DirListing, String> {
+pub async fn list_directory(path: String, show_hidden: Option<bool>) -> Result<DirListing, String> {
     let show_hidden = show_hidden.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         let dir_path = PathBuf::from(&path);
@@ -224,10 +220,7 @@ pub async fn list_directory(
         for entry in entries.flatten() {
             let entry_path = entry.path();
             // Use DirEntry::metadata() first (on Windows this reuses FindNextFileW data with no extra syscall)
-            let is_symlink = entry
-                .file_type()
-                .map(|ft| ft.is_symlink())
-                .unwrap_or(false);
+            let is_symlink = entry.file_type().map(|ft| ft.is_symlink()).unwrap_or(false);
             let Ok(meta) = (if is_symlink {
                 fs::metadata(&entry_path).or_else(|_| entry.metadata())
             } else {
@@ -266,6 +259,133 @@ pub async fn list_directory(
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn scan_large_files_batch_inner(
+    directories: Vec<String>,
+    roots: &[PathBuf],
+    minimum_size: u64,
+) -> Result<LargeFileScanBatch, String> {
+    let mut input = directories.into_iter();
+    let batch: Vec<_> = input
+        .by_ref()
+        .take(MAX_SCAN_DIRECTORIES_PER_BATCH)
+        .collect();
+    let mut pending_directories: Vec<String> = input.collect();
+    let mut files = Vec::new();
+    let mut warnings = Vec::new();
+
+    for directory in &batch {
+        let path = PathBuf::from(directory);
+        let canonical_path = match fs::canonicalize(&path) {
+            Ok(path) => path,
+            Err(error) => {
+                warnings.push(ScanWarning {
+                    path: path.to_string_lossy().into_owned(),
+                    error: error.to_string(),
+                });
+                continue;
+            }
+        };
+        if !roots.iter().any(|root| canonical_path.starts_with(root)) {
+            return Err(format!(
+                "Scan path is outside the standard user folders: {}",
+                path.display()
+            ));
+        }
+        if !canonical_path.is_dir() {
+            warnings.push(ScanWarning {
+                path: path.to_string_lossy().into_owned(),
+                error: "Path is not a directory".to_string(),
+            });
+            continue;
+        }
+
+        let entries = match fs::read_dir(&canonical_path) {
+            Ok(entries) => entries,
+            Err(error) => {
+                warnings.push(ScanWarning {
+                    path: canonical_path.to_string_lossy().into_owned(),
+                    error: error.to_string(),
+                });
+                continue;
+            }
+        };
+
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    warnings.push(ScanWarning {
+                        path: canonical_path.to_string_lossy().into_owned(),
+                        error: error.to_string(),
+                    });
+                    continue;
+                }
+            };
+            let entry_path = entry.path();
+            let metadata = match fs::symlink_metadata(&entry_path) {
+                Ok(metadata) => metadata,
+                Err(error) => {
+                    warnings.push(ScanWarning {
+                        path: entry_path.to_string_lossy().into_owned(),
+                        error: error.to_string(),
+                    });
+                    continue;
+                }
+            };
+            if metadata.file_type().is_symlink() || platform::is_hidden(&entry_path, &metadata) {
+                continue;
+            }
+
+            if metadata.is_dir() {
+                pending_directories.push(entry_path.to_string_lossy().into_owned());
+            } else if metadata.is_file() && metadata.len() >= minimum_size {
+                files.push(entry_to_dto(&entry_path, &metadata));
+            }
+        }
+    }
+
+    files.sort_by(|left, right| {
+        right
+            .size
+            .cmp(&left.size)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+
+    Ok(LargeFileScanBatch {
+        files,
+        pending_directories,
+        scanned_directories: batch.len(),
+        warnings,
+    })
+}
+
+#[tauri::command]
+pub async fn scan_large_files_batch(
+    app: tauri::AppHandle,
+    directories: Vec<String>,
+    minimum_size: u64,
+) -> Result<LargeFileScanBatch, String> {
+    let standard_folders = get_standard_folders(app)?;
+    let roots: Vec<PathBuf> = [
+        standard_folders.desktop,
+        standard_folders.documents,
+        standard_folders.downloads,
+        standard_folders.pictures,
+        standard_folders.videos,
+        standard_folders.music,
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|path| fs::canonicalize(path).ok())
+    .collect();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_large_files_batch_inner(directories, &roots, minimum_size)
+    })
+    .await
+    .map_err(|error| format!("Task join error: {error}"))?
 }
 
 #[tauri::command]
@@ -433,6 +553,11 @@ pub fn open_terminal(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn open_with(path: String) -> Result<(), String> {
+    platform::open_with(Path::new(&path))
+}
+
+#[tauri::command]
 pub async fn search_directory(
     path: String,
     query: String,
@@ -497,4 +622,130 @@ pub async fn search_directory(
 #[tauri::command]
 pub fn get_system_theme() -> crate::models::SystemThemeInfo {
     platform::get_system_theme()
+}
+
+#[cfg(test)]
+mod large_file_scan_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEMP_DIR: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new() -> Self {
+            let unique = NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "fm-large-file-scan-{}-{unique}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn scan_returns_only_threshold_sized_files_and_descends_by_batch() {
+        let temporary = TestDirectory::new();
+        let root = fs::canonicalize(&temporary.0).unwrap();
+        let nested = root.join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(root.join("small.bin"), vec![0; 511]).unwrap();
+        fs::write(root.join("large.bin"), vec![0; 512]).unwrap();
+        fs::write(nested.join("larger.bin"), vec![0; 768]).unwrap();
+
+        let first = scan_large_files_batch_inner(
+            vec![root.to_string_lossy().into_owned()],
+            std::slice::from_ref(&root),
+            512,
+        )
+        .unwrap();
+        assert_eq!(
+            first
+                .files
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["large.bin"]
+        );
+        assert_eq!(
+            first.pending_directories,
+            vec![nested.to_string_lossy().into_owned()]
+        );
+
+        let second = scan_large_files_batch_inner(
+            first.pending_directories,
+            std::slice::from_ref(&root),
+            512,
+        )
+        .unwrap();
+        assert_eq!(
+            second
+                .files
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["larger.bin"]
+        );
+    }
+
+    #[test]
+    fn scan_limits_each_batch_and_rejects_paths_outside_allowed_roots() {
+        let temporary = TestDirectory::new();
+        let root = fs::canonicalize(&temporary.0).unwrap();
+        let directories: Vec<_> = (0..=MAX_SCAN_DIRECTORIES_PER_BATCH)
+            .map(|index| {
+                let path = root.join(format!("folder-{index}"));
+                fs::create_dir(&path).unwrap();
+                path.to_string_lossy().into_owned()
+            })
+            .collect();
+
+        let batch =
+            scan_large_files_batch_inner(directories, std::slice::from_ref(&root), 512).unwrap();
+        assert_eq!(batch.scanned_directories, MAX_SCAN_DIRECTORIES_PER_BATCH);
+        assert_eq!(batch.pending_directories.len(), 1);
+
+        let outside = TestDirectory::new();
+        let error = scan_large_files_batch_inner(
+            vec![outside.0.to_string_lossy().into_owned()],
+            std::slice::from_ref(&root),
+            512,
+        )
+        .unwrap_err();
+        assert!(error.contains("outside the standard user folders"));
+    }
+
+    #[test]
+    fn scan_reports_unavailable_directories_without_aborting_the_batch() {
+        let temporary = TestDirectory::new();
+        let root = fs::canonicalize(&temporary.0).unwrap();
+        let available = root.join("available");
+        fs::create_dir(&available).unwrap();
+        let unavailable = root.join("unavailable");
+
+        let batch = scan_large_files_batch_inner(
+            vec![
+                unavailable.to_string_lossy().into_owned(),
+                available.to_string_lossy().into_owned(),
+            ],
+            std::slice::from_ref(&root),
+            512,
+        )
+        .unwrap();
+
+        assert_eq!(batch.scanned_directories, 2);
+        assert_eq!(batch.warnings.len(), 1);
+        assert_eq!(
+            batch.warnings[0].path,
+            unavailable.to_string_lossy().into_owned()
+        );
+    }
 }
