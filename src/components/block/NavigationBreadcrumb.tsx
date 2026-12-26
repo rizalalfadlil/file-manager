@@ -90,7 +90,7 @@ export default function NavigationBreadcrumb() {
                 exit={{ opacity: 0, x: 10 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 data-drop-path={crumb.path}
-                className={`flex items-center gap-1 w-fit text-nowrap rounded-full transition-colors ${
+                className={`flex items-center gap-1.5 justify-center w-fit text-nowrap rounded-full transition-colors ${
                   isDropTarget
                     ? "ring-2 ring-[var(--md-sys-color-primary)] bg-[color-mix(in_srgb,var(--md-sys-color-primary)_14%,transparent)]"
                     : ""

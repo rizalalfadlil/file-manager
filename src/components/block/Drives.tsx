@@ -46,7 +46,7 @@ export default function Drives({
             size="xs"
           />
         </div>
-        <div className="space-y-2 [@media(max-height:700px)]:hidden">
+        <div className="space-y-2 [@media(max-height:800px)]:hidden">
           <AnimatePresence initial={false}>
             {primaryDrive && (
               <motion.div
@@ -147,7 +147,7 @@ export default function Drives({
                   )
                 : 0;
             return (
-              <div className="hidden [@media(max-height:700px)]:block">
+              <div className="hidden [@media(max-height:800px)]:block">
                 <Button
                   icon={driveIcon(primaryDrive)}
                   variant="tonal"
@@ -188,7 +188,7 @@ export default function Drives({
                   transition={{ duration: 0.2, ease: "easeOut" }}
                 >
                   <Card
-                    variant="expressive"
+                    variant="outlined"
                     interactive
                     onClick={() => {
                       (onNavigate(drive.mount_point), setOpenDialog(false));

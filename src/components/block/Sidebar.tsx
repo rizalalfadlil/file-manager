@@ -136,7 +136,7 @@ export default function Sidebar({
             className="flex flex-col overflow-hidden"
           >
             <p className="md-label-large uppercase">{t("Menu")}</p>
-            <div className="flex [@media(max-height:700px)]:hidden flex-col">
+            <div className="flex [@media(max-height:800px)]:hidden flex-col">
               <Button
                 align="start"
                 icon="home"
@@ -178,7 +178,7 @@ export default function Sidebar({
                 {t("Settings")}
               </Button>
             </div>
-            <div className="pt-4 hidden [@media(max-height:700px)]:flex justify-between">
+            <div className="pt-4 hidden [@media(max-height:800px)]:flex justify-between">
               <Button
                 icon="home"
                 variant="text"

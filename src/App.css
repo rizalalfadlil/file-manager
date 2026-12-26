@@ -22,7 +22,7 @@
   min-height: 0;
   flex: 0 0 288px;
 }
-@media (min-width: 640px) {
+@media (min-width: 800px) {
   .sidebar {
     display: flex;
   }
@@ -75,7 +75,7 @@
   min-width: 0;
 }
 
-@media (max-width: 639px) {
+@media (max-width: 799px) {
   .background {
     gap: 0;
     padding: 10px;
