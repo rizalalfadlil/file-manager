@@ -354,6 +354,7 @@ export function PreferencesProvider({
     const root = document.documentElement;
     root.setAttribute("data-palette", preferences.palette);
     let cancelled = false;
+    let lastApplied: string | null = null;
 
     const applyTheme = async () => {
       let systemMode: "light" | "dark" = window.matchMedia(
@@ -377,12 +378,16 @@ export function PreferencesProvider({
 
       if (cancelled) return;
 
-      setSystemThemeMode(systemMode);
-      root.style.setProperty("--settings-swatch-system-accent", systemAccent);
-
       const isDark =
         preferences.themeMode === "dark" ||
         (preferences.themeMode === "system" && systemMode === "dark");
+      const signature = `${systemMode}|${systemAccent}|${isDark}|${preferences.palette}`;
+      if (signature === lastApplied) return;
+      lastApplied = signature;
+
+      setSystemThemeMode(systemMode);
+      root.style.setProperty("--settings-swatch-system-accent", systemAccent);
+
       root.setAttribute("data-theme", isDark ? "dark" : "light");
       root.style.colorScheme = isDark ? "dark" : "light";
 
@@ -398,13 +403,22 @@ export function PreferencesProvider({
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const onMediaChange = () => void applyTheme();
     const onFocus = () => void applyTheme();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void applyTheme();
+    };
+    // Desktop colors can change live (matugen, kde-material-you-colors, GNOME).
+    const pollId = window.setInterval(() => void applyTheme(), 3000);
+
     mediaQuery.addEventListener("change", onMediaChange);
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
+      window.clearInterval(pollId);
       mediaQuery.removeEventListener("change", onMediaChange);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [preferences.palette, preferences.themeMode]);
 

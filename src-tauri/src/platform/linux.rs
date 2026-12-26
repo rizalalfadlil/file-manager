@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::Metadata;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -87,6 +88,155 @@ pub fn start_external_drag(
         .map_err(|e| format!("Failed to start external drag: {e:?}"))
 }
 
+const DEFAULT_ACCENT: &str = "#3584e4";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MediaScheme {
+    Any,
+    Light,
+    Dark,
+}
+
+impl MediaScheme {
+    fn matches(self, mode: &str) -> bool {
+        match self {
+            MediaScheme::Any => true,
+            MediaScheme::Light => mode == "light",
+            MediaScheme::Dark => mode == "dark",
+        }
+    }
+}
+
+struct ThemeSources {
+    gtk4_css: Option<String>,
+    gtk3_css: Option<String>,
+    gtk3_settings: Option<String>,
+    kde_globals: Option<String>,
+    gtk_theme_env: Option<String>,
+    gnome_color_scheme: Option<String>,
+    gnome_gtk_theme: Option<String>,
+    gnome_accent: Option<String>,
+}
+
+impl ThemeSources {
+    fn read() -> Self {
+        Self {
+            gtk4_css: read_config_file("gtk-4.0/gtk.css"),
+            gtk3_css: read_config_file("gtk-3.0/gtk.css"),
+            gtk3_settings: read_config_file("gtk-3.0/settings.ini"),
+            kde_globals: read_config_file("kdeglobals"),
+            gtk_theme_env: std::env::var("GTK_THEME").ok(),
+            gnome_color_scheme: run_gsettings("org.gnome.desktop.interface", "color-scheme"),
+            gnome_gtk_theme: run_gsettings("org.gnome.desktop.interface", "gtk-theme"),
+            gnome_accent: run_gsettings("org.gnome.desktop.interface", "accent-color"),
+        }
+    }
+
+    fn detect_mode(&self) -> &'static str {
+        if let Some(scheme) = &self.gnome_color_scheme {
+            let lower = scheme.to_lowercase();
+            if lower.contains("dark") {
+                return "dark";
+            }
+            if lower.contains("light") {
+                return "light";
+            }
+        }
+
+        if let Some(ini) = &self.gtk3_settings {
+            let prefer_dark =
+                parse_ini_value(ini, "Settings", "gtk-application-prefer-dark-theme");
+            if matches!(prefer_dark.as_deref(), Some("1" | "true" | "yes")) {
+                return "dark";
+            }
+            if let Some(theme) = parse_ini_value(ini, "Settings", "gtk-theme-name") {
+                if is_dark_name(&theme) {
+                    return "dark";
+                }
+                if is_light_name(&theme) {
+                    return "light";
+                }
+            }
+        }
+
+        if let Some(theme) = &self.gtk_theme_env {
+            if is_dark_name(theme) {
+                return "dark";
+            }
+            if is_light_name(theme) {
+                return "light";
+            }
+        }
+
+        if let Some(theme) = &self.gnome_gtk_theme {
+            if is_dark_name(theme) {
+                return "dark";
+            }
+            if is_light_name(theme) {
+                return "light";
+            }
+        }
+
+        if let Some(kde) = &self.kde_globals {
+            for key in ["ColorScheme", "Theme"] {
+                if let Some(value) = parse_ini_value(kde, "General", key) {
+                    if is_dark_name(&value) {
+                        return "dark";
+                    }
+                    if is_light_name(&value) {
+                        return "light";
+                    }
+                }
+            }
+            if let Some(style) = parse_ini_value(kde, "KDE", "widgetStyle") {
+                if is_dark_name(&style) {
+                    return "dark";
+                }
+                if is_light_name(&style) {
+                    return "light";
+                }
+            }
+            for section in ["Colors:Window", "Colors:View"] {
+                if let Some(bg) = parse_ini_value(kde, section, "BackgroundNormal") {
+                    if let Some(mode) = mode_from_background(&bg) {
+                        return mode;
+                    }
+                }
+            }
+        }
+
+        "light"
+    }
+
+    fn detect_accent(&self, mode: &str) -> String {
+        self.gtk4_css
+            .as_deref()
+            .and_then(|css| parse_css_accent(css, mode))
+            .or_else(|| {
+                self.gtk3_css
+                    .as_deref()
+                    .and_then(|css| parse_css_accent(css, mode))
+            })
+            .or_else(|| self.kde_globals.as_deref().and_then(parse_kde_accent))
+            .or_else(|| self.gnome_accent.as_deref().and_then(gnome_accent_to_hex))
+            .unwrap_or_else(|| DEFAULT_ACCENT.to_string())
+    }
+}
+
+fn config_dir() -> Option<PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+        let path = PathBuf::from(xdg);
+        if path.is_absolute() {
+            return Some(path);
+        }
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"))
+}
+
+fn read_config_file(relative: &str) -> Option<String> {
+    std::fs::read_to_string(config_dir()?.join(relative)).ok()
+}
+
 fn run_gsettings(schema: &str, key: &str) -> Option<String> {
     let out = Command::new("gsettings")
         .args(["get", schema, key])
@@ -103,74 +253,358 @@ fn run_gsettings(schema: &str, key: &str) -> Option<String> {
     if text.is_empty() { None } else { Some(text) }
 }
 
-fn read_kde_globals() -> Option<String> {
-    let home = std::env::var_os("HOME")?;
-    let path = PathBuf::from(home).join(".config/kdeglobals");
-    std::fs::read_to_string(path).ok()
+fn normalize_hex(value: &str) -> Option<String> {
+    let hex = value
+        .trim()
+        .trim_matches(|c| c == '\'' || c == '"')
+        .strip_prefix('#')?;
+    let hex: String = hex.chars().filter(|c| !c.is_whitespace()).collect();
+    let full = match hex.len() {
+        3 => hex.chars().flat_map(|c| [c, c]).collect::<String>(),
+        6 | 8 => hex[..6].to_string(),
+        _ => return None,
+    };
+    if !full.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("#{}", full.to_lowercase()))
+}
+
+fn parse_rgb_csv(value: &str) -> Option<String> {
+    let parts: Vec<u8> = value
+        .split(',')
+        .filter_map(|p| p.trim().parse::<u8>().ok())
+        .collect();
+    if parts.len() >= 3 {
+        Some(format!("#{:02x}{:02x}{:02x}", parts[0], parts[1], parts[2]))
+    } else {
+        None
+    }
+}
+
+fn parse_ini_value(content: &str, section: &str, key: &str) -> Option<String> {
+    let target_section = section.to_lowercase();
+    let mut current_section = String::new();
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if let Some(section) = line
+            .strip_prefix('[')
+            .and_then(|line| line.strip_suffix(']'))
+        {
+            current_section = section.trim().to_lowercase();
+            continue;
+        }
+        if current_section != target_section {
+            continue;
+        }
+        if let Some((name, value)) = line.split_once('=') {
+            if name.trim().eq_ignore_ascii_case(key) {
+                let value = value.trim().trim_matches(|c| c == '\'' || c == '"');
+                if !value.is_empty() {
+                    return Some(value.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn is_dark_name(value: &str) -> bool {
+    let lower = value.to_lowercase();
+    lower.contains("dark") || lower.contains("night")
+}
+
+fn is_light_name(value: &str) -> bool {
+    value.to_lowercase().contains("light")
+}
+
+fn mode_from_background(hex: &str) -> Option<&'static str> {
+    let color = normalize_hex(hex)?;
+    let channel = |start: usize| -> Option<f32> {
+        u8::from_str_radix(&color[start..start + 2], 16)
+            .ok()
+            .map(|v| v as f32)
+    };
+    let luminance =
+        (0.2126 * channel(1)? + 0.7152 * channel(3)? + 0.0722 * channel(5)?) / 255.0;
+    if luminance < 0.45 {
+        Some("dark")
+    } else {
+        Some("light")
+    }
+}
+
+fn apply_css_define(
+    line: &str,
+    media: MediaScheme,
+    mode: &str,
+    defines: &mut HashMap<String, String>,
+    best: &mut Option<(u8, String)>,
+) {
+    let Some(rest) = line.strip_prefix("@define-color") else {
+        return;
+    };
+    let mut parts = rest.trim().splitn(2, char::is_whitespace);
+    let (Some(name), Some(value)) = (parts.next(), parts.next()) else {
+        return;
+    };
+    let name = name.trim().to_lowercase();
+    let value = value.trim().trim_end_matches(';').trim();
+    let resolved = if let Some(reference) = value.strip_prefix('@') {
+        defines.get(reference).cloned()
+    } else {
+        normalize_hex(value)
+    };
+    let Some(color) = resolved else { return };
+    defines.insert(name.clone(), color.clone());
+
+    let priority = match (name.as_str(), media.matches(mode)) {
+        ("accent_color", true) => 0,
+        ("accent_color", false) => 1,
+        ("accent_bg_color", true) => 2,
+        ("accent_bg_color", false) => 3,
+        _ => return,
+    };
+    if best.as_ref().is_none_or(|(current, _)| priority < *current) {
+        *best = Some((priority, color));
+    }
+}
+
+/// Reads `@define-color accent_color` from GTK CSS, honoring
+/// `@media (prefers-color-scheme: ...)` blocks for the requested mode.
+fn parse_css_accent(css: &str, mode: &str) -> Option<String> {
+    let mut media = MediaScheme::Any;
+    let mut media_depth: i32 = 0;
+    let mut defines: HashMap<String, String> = HashMap::new();
+    // Lower is better: exact-mode accent_color, any-mode accent_color,
+    // exact-mode accent_bg_color, any-mode accent_bg_color.
+    let mut best: Option<(u8, String)> = None;
+
+    for raw_line in css.lines() {
+        let line = raw_line.split("/*").next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+
+        if line.starts_with("@media") {
+            let lower = line.to_lowercase();
+            media = if lower.contains("prefers-color-scheme: dark") {
+                MediaScheme::Dark
+            } else if lower.contains("prefers-color-scheme: light") {
+                MediaScheme::Light
+            } else {
+                MediaScheme::Any
+            };
+            defines.clear();
+            media_depth = line.chars().filter(|&c| c == '{').count() as i32
+                - line.chars().filter(|&c| c == '}').count() as i32;
+            if media_depth <= 0 {
+                if let Some((_, block)) = line.split_once('{') {
+                    let inner = block.split('}').next().unwrap_or(block);
+                    for declaration in inner.split(';') {
+                        let declaration = declaration.trim();
+                        if declaration.is_empty() {
+                            continue;
+                        }
+                        let define = if declaration.starts_with("@define-color") {
+                            declaration.to_string()
+                        } else {
+                            format!("@define-color {declaration}")
+                        };
+                        apply_css_define(&define, media, mode, &mut defines, &mut best);
+                    }
+                }
+                media = MediaScheme::Any;
+                defines.clear();
+                media_depth = 0;
+            }
+            continue;
+        }
+
+        if media_depth > 0 {
+            media_depth += line.chars().filter(|&c| c == '{').count() as i32;
+            media_depth -= line.chars().filter(|&c| c == '}').count() as i32;
+            if media_depth <= 0 {
+                media = MediaScheme::Any;
+                media_depth = 0;
+                defines.clear();
+            }
+        }
+
+        apply_css_define(line, media, mode, &mut defines, &mut best);
+    }
+
+    best.map(|(_, color)| color)
+}
+
+fn parse_kde_accent(content: &str) -> Option<String> {
+    parse_ini_value(content, "Colors:Selection", "BackgroundNormal")
+        .and_then(|value| normalize_hex(&value))
+        .or_else(|| {
+            parse_ini_value(content, "Colors:Button", "DecorationFocus")
+                .and_then(|value| normalize_hex(&value))
+        })
+        .or_else(|| {
+            parse_ini_value(content, "General", "LastUsedCustomAccentColor")
+                .and_then(|value| parse_rgb_csv(&value))
+        })
+}
+
+fn gnome_accent_to_hex(accent: &str) -> Option<String> {
+    let named = match accent {
+        "blue" => "#3584e4",
+        "teal" => "#2190a4",
+        "green" => "#3a944a",
+        "yellow" => "#c88800",
+        "orange" => "#ed5b00",
+        "red" => "#e62d42",
+        "pink" => "#d56199",
+        "purple" => "#9141ac",
+        "slate" => "#6f8396",
+        other => return normalize_hex(other),
+    };
+    Some(named.to_string())
 }
 
 pub fn get_system_theme() -> crate::models::SystemThemeInfo {
-    let kde = read_kde_globals();
+    let sources = ThemeSources::read();
+    let mode = sources.detect_mode();
+    let accent_color = sources.detect_accent(mode);
 
-    let mode = if let Some(scheme) = run_gsettings("org.gnome.desktop.interface", "color-scheme") {
-        if scheme.contains("dark") {
-            "dark".to_string()
-        } else {
-            "light".to_string()
-        }
-    } else if let Some(gtk_theme) = run_gsettings("org.gnome.desktop.interface", "gtk-theme") {
-        if gtk_theme.to_lowercase().contains("dark") {
-            "dark".to_string()
-        } else {
-            "light".to_string()
-        }
-    } else if let Some(ref content) = kde {
-        if content.to_lowercase().contains("dark") {
-            "dark".to_string()
-        } else {
-            "light".to_string()
-        }
-    } else {
-        "light".to_string()
-    };
+    crate::models::SystemThemeInfo {
+        mode: mode.to_string(),
+        accent_color,
+    }
+}
 
-    let accent_color = if let Some(accent) =
-        run_gsettings("org.gnome.desktop.interface", "accent-color")
-    {
-        match accent.as_str() {
-            "blue" => "#3584e4",
-            "teal" => "#2190a4",
-            "green" => "#3a944a",
-            "yellow" => "#c88800",
-            "orange" => "#ed5b00",
-            "red" => "#e62d42",
-            "pink" => "#d56199",
-            "purple" => "#9141ac",
-            "slate" => "#6f8396",
-            other if other.starts_with('#') => other,
-            _ => "#3584e4",
-        }
-        .to_string()
-    } else if let Some(ref content) = kde {
-        content
-            .lines()
-            .find_map(|line| {
-                let trimmed = line.trim();
-                let val = trimmed.strip_prefix("AccentColor=")?;
-                let parts: Vec<u8> = val
-                    .split(',')
-                    .filter_map(|p| p.trim().parse::<u8>().ok())
-                    .collect();
-                if parts.len() >= 3 {
-                    Some(format!("#{:02x}{:02x}{:02x}", parts[0], parts[1], parts[2]))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_else(|| "#3584e4".to_string())
-    } else {
-        "#3584e4".to_string()
-    };
+#[cfg(test)]
+mod system_theme_tests {
+    use super::*;
 
-    crate::models::SystemThemeInfo { mode, accent_color }
+    #[test]
+    fn parses_matugen_gtk_css_for_matching_media_block() {
+        let css = r#"
+@media (prefers-color-scheme: light) {
+    @define-color accent_color #576151;
+    @define-color accent_bg_color #576151;
+}
+
+* {
+  caret-color: @accent_color;
+}
+
+@media (prefers-color-scheme: dark) {
+    @define-color accent_color #bfcab6;
+    @define-color accent_bg_color #bfcab6;
+}
+"#;
+        assert_eq!(
+            parse_css_accent(css, "dark").as_deref(),
+            Some("#bfcab6")
+        );
+        assert_eq!(
+            parse_css_accent(css, "light").as_deref(),
+            Some("#576151")
+        );
+    }
+
+    #[test]
+    fn parses_gtk3_css_and_color_references() {
+        let css = r#"
+@define-color accent_bg_color #bbc7b5;
+@define-color accent_color @accent_bg_color;
+"#;
+        assert_eq!(
+            parse_css_accent(css, "dark").as_deref(),
+            Some("#bbc7b5")
+        );
+    }
+
+    #[test]
+    fn ignores_non_hex_css_colors() {
+        let css = "@define-color accent_color rgba(191, 202, 182, 0.8);";
+        assert_eq!(parse_css_accent(css, "dark"), None);
+    }
+
+    #[test]
+    fn parses_kde_selection_and_custom_accent() {
+        let kde = r#"
+[General]
+ColorScheme=MaterialYouDark
+LastUsedCustomAccentColor=184,117,220
+
+[Colors:Selection]
+BackgroundNormal=#bbc7b5
+"#;
+        assert_eq!(
+            parse_kde_accent(kde).as_deref(),
+            Some("#bbc7b5")
+        );
+        assert_eq!(
+            parse_ini_value(kde, "General", "ColorScheme").as_deref(),
+            Some("MaterialYouDark")
+        );
+        assert_eq!(
+            parse_rgb_csv("184,117,220").as_deref(),
+            Some("#b875dc")
+        );
+    }
+
+    #[test]
+    fn detects_mode_from_gtk_settings_and_kde() {
+        let sources = ThemeSources {
+            gtk4_css: None,
+            gtk3_css: None,
+            gtk3_settings: Some(
+                "[Settings]\ngtk-theme-name=adw-gtk3-dark\ngtk-application-prefer-dark-theme=1\n"
+                    .to_string(),
+            ),
+            kde_globals: None,
+            gtk_theme_env: None,
+            gnome_color_scheme: None,
+            gnome_gtk_theme: None,
+            gnome_accent: None,
+        };
+        assert_eq!(sources.detect_mode(), "dark");
+
+        let sources = ThemeSources {
+            gtk3_settings: None,
+            kde_globals: Some(
+                "[General]\nColorScheme=BreezeLight\n\n[Colors:Window]\nBackgroundNormal=#fbf9f5\n"
+                    .to_string(),
+            ),
+            ..sources
+        };
+        assert_eq!(sources.detect_mode(), "light");
+    }
+
+    #[test]
+    fn prefers_actual_accent_over_stale_gnome_setting() {
+        let sources = ThemeSources {
+            gtk4_css: Some(
+                "@media (prefers-color-scheme: dark) { @define-color accent_color #bfcab6; }"
+                    .to_string(),
+            ),
+            gtk3_css: None,
+            gtk3_settings: None,
+            kde_globals: None,
+            gtk_theme_env: None,
+            gnome_color_scheme: Some("prefer-dark".to_string()),
+            gnome_gtk_theme: None,
+            gnome_accent: Some("blue".to_string()),
+        };
+        let mode = sources.detect_mode();
+        assert_eq!(mode, "dark");
+        assert_eq!(sources.detect_accent(mode), "#bfcab6");
+    }
+
+    #[test]
+    fn normalizes_hex_colors() {
+        assert_eq!(normalize_hex("#ABC").as_deref(), Some("#aabbcc"));
+        assert_eq!(normalize_hex("#1F201EFF").as_deref(), Some("#1f201e"));
+        assert_eq!(normalize_hex("'blue'"), None);
+    }
 }

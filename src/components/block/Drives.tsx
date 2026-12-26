@@ -10,6 +10,7 @@ import {
   CircularProgress,
   LinearProgress,
   Dialog,
+  ScrollArea,
 } from "../expressive";
 import { formatBytes, type DriveInfo } from "../../api/fs";
 import { usePreferences } from "../../api/preferences";
@@ -23,9 +24,9 @@ export default function Drives({
   const { drives, activeDrive } = useNavigation();
 
   const primaryDrive = activeDrive ?? drives[0];
-  const secondaryDrives = drives.filter(
-    (drive) => drive.mount_point !== primaryDrive?.mount_point,
-  );
+  const secondaryDrives = drives
+    .filter((drive) => drive.mount_point !== primaryDrive?.mount_point)
+    .slice(0, 2);
 
   const [openDialog, setOpenDialog] = useState(false);
 
@@ -166,48 +167,50 @@ export default function Drives({
         open={openDialog}
         onClose={() => setOpenDialog(false)}
       >
-        <div className="flex gap-2 flex-wrap *:flex-grow">
-          {drives.map((drive) => {
-            const pct =
-              drive.total_space > 0
-                ? Math.round((drive.used_space / drive.total_space) * 100)
-                : 0;
-            const label =
-              drive.name === drive.mount_point
-                ? drive.mount_point
-                : `${drive.name} (${drive.mount_point.replace(/[\\/]+$/, "")})`;
-            return (
-              <motion.div
-                key={drive.mount_point}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-              >
-                <Card
-                  variant="expressive"
-                  interactive
-                  onClick={() => {
-                    (onNavigate(drive.mount_point), setOpenDialog(false));
-                  }}
+        <ScrollArea maxHeight="min(420px, 60dvh)">
+          <div className="flex gap-2 flex-wrap *:flex-grow">
+            {drives.map((drive) => {
+              const pct =
+                drive.total_space > 0
+                  ? Math.round((drive.used_space / drive.total_space) * 100)
+                  : 0;
+              const label =
+                drive.name === drive.mount_point
+                  ? drive.mount_point
+                  : `${drive.name} (${drive.mount_point.replace(/[\\/]+$/, "")})`;
+              return (
+                <motion.div
+                  key={drive.mount_point}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
                 >
-                  <CardBody className="flex flex-col gap-2">
-                    <Icon name={driveIcon(drive)} size={32} className="m-2" />
-                    <p>{label}</p>
-                    <div className="flex flex-col gap-2">
-                      <LinearProgress value={pct} />
-                      <p className="text-xs">
-                        {formatBytes(drive.used_space)} /{" "}
-                        {formatBytes(drive.total_space)} {t("Used")} ({pct}%)
-                      </p>
-                    </div>
-                  </CardBody>
-                </Card>
-              </motion.div>
-            );
-          })}
-        </div>
+                  <Card
+                    variant="expressive"
+                    interactive
+                    onClick={() => {
+                      (onNavigate(drive.mount_point), setOpenDialog(false));
+                    }}
+                  >
+                    <CardBody className="flex flex-col gap-2">
+                      <Icon name={driveIcon(drive)} size={32} className="m-2" />
+                      <p>{label}</p>
+                      <div className="flex flex-col gap-2">
+                        <LinearProgress value={pct} />
+                        <p className="text-xs">
+                          {formatBytes(drive.used_space)} /{" "}
+                          {formatBytes(drive.total_space)} {t("Used")} ({pct}%)
+                        </p>
+                      </div>
+                    </CardBody>
+                  </Card>
+                </motion.div>
+              );
+            })}
+          </div>
+        </ScrollArea>
       </Dialog>
     </>
   );

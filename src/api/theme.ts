@@ -89,12 +89,12 @@ export function applyDynamicSystemTheme(accentHex: string, isDark: boolean) {
   const [r, g, b] = hexToRgb(accentHex);
   const [h, s] = rgbToHsl(r, g, b);
 
-  // Clamp saturation so even gray system accents stay clean
-  const primarySat = Math.max(35, Math.min(85, s));
-  const secondarySat = Math.max(12, Math.min(35, Math.round(primarySat * 0.45)));
-  const neutralSat = Math.max(6, Math.min(16, Math.round(primarySat * 0.2)));
+  // Preserve muted system accents (e.g. sage/gray) while capping vivid ones
+  const primarySat = Math.max(8, Math.min(85, s));
+  const secondarySat = Math.max(4, Math.min(35, Math.round(primarySat * 0.55)));
+  const neutralSat = Math.max(4, Math.min(16, Math.round(primarySat * 0.35)));
   const tertiaryHue = (h + 55) % 360;
-  const tertiarySat = Math.max(35, Math.min(75, primarySat));
+  const tertiarySat = Math.max(8, Math.min(75, primarySat));
 
   root.style.setProperty("--settings-swatch-system-accent", accentHex);
 
