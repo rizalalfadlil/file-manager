@@ -480,6 +480,19 @@ pub async fn read_clipboard_files() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+pub async fn clear_clipboard() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use clipboard_rs::{Clipboard, ClipboardContext};
+        let ctx =
+            ClipboardContext::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
+        ctx.clear()
+            .map_err(|e| format!("Failed to clear system clipboard: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
 pub fn start_external_drag(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {
     let resolved: Vec<PathBuf> = paths
         .into_iter()

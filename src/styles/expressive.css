@@ -1681,3 +1681,36 @@ body {
   opacity: 0.38;
   cursor: not-allowed;
 }
+
+/* File List & Grid Item (Segmented M3 Surface Hierarchy) */
+.md-file-item {
+  position: relative;
+  user-select: none;
+  cursor: pointer;
+  outline: none;
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  transition:
+    background-color var(--md-sys-motion-duration-short) ease,
+    border-color var(--md-sys-motion-duration-short) ease,
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-file-item:hover:not(.is-selected) {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.md-file-item.is-selected {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 50%, transparent);
+}
+
+.md-file-item:active {
+  transform: scale(0.992);
+}
+
+.md-file-item:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+}

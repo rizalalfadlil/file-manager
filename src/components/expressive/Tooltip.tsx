@@ -15,8 +15,10 @@ export interface TooltipProps {
   /** Simple text or rich title */
   content: string | React.ReactNode;
   /** Optional supporting text turns this into an M3 Rich Tooltip */
-  supportingText?: string;
+  supportingText?: string | React.ReactNode;
   placement?: TooltipPlacement;
+  /** Extra classes for the wrapper element */
+  className?: string;
   children: React.ReactNode;
 }
 
@@ -35,6 +37,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   content,
   supportingText,
   placement = "top",
+  className,
   children,
 }) => {
   const [visible, setVisible] = useState(false);
@@ -43,7 +46,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
 
   return (
     <span
-      className="md-tooltip-wrapper"
+      className={`md-tooltip-wrapper${className ? ` ${className}` : ""}`}
       onMouseEnter={() => setVisible(true)}
       onMouseLeave={() => setVisible(false)}
       onFocus={() => setVisible(true)}

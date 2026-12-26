@@ -21,6 +21,7 @@ type SidebarProps = {
   selectedItems: FileItem[];
   onCutSelected: () => void;
   onCopySelected: () => void;
+  onCreateFolder?: () => void;
   onDeleteSelected: () => void;
   onPaste: () => void;
   onOpenSelected?: () => void;
@@ -37,6 +38,7 @@ export default function Sidebar({
   state,
   onCutSelected,
   onCopySelected,
+  onCreateFolder,
   onPaste,
   onOpenSelected,
   onContextMenu,
@@ -54,7 +56,7 @@ export default function Sidebar({
     string,
     { icon: string; label: string; action?: () => void }
   > = {
-    idle: { icon: "add", label: "New Folder" },
+    idle: { icon: "add", label: "New Folder", action: onCreateFolder },
     Single_Folder: {
       icon: "folder_open",
       label: "Open Folder",
@@ -112,7 +114,6 @@ export default function Sidebar({
       <Button
         icon={currentButton.icon}
         shape="square"
-        size="lg"
         variant="filled"
         onClick={currentButton.action}
       >

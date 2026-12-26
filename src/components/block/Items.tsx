@@ -36,6 +36,7 @@ type ItemsProps = {
   clipboardAvailable: boolean;
   onCopy: (targets: ContextMenuTarget[]) => void;
   onCut: (targets: ContextMenuTarget[]) => void;
+  onClearClipboard: () => void;
   onPaste: (destination?: string) => void;
   onDelete: (targets: ContextMenuTarget[]) => void;
   showSnackbar: (message: string, icon?: string) => void;
@@ -47,6 +48,7 @@ export default function Items({
   clipboardAvailable,
   onCopy,
   onCut,
+  onClearClipboard,
   onPaste,
   onDelete,
   showSnackbar,
@@ -690,7 +692,12 @@ export default function Items({
             disabled: selectedFile.length !== 1,
             onClick: () => {
               if (selectedItem) {
-                void fsApi.openWith(selectedItem.path);
+                fsApi.openWith(selectedItem.path).catch((error) =>
+                  showSnackbar(
+                    t("Failed to open item: {error}", { error }),
+                    "error",
+                  ),
+                );
               }
             },
           },
@@ -751,7 +758,10 @@ export default function Items({
         fab={{
           icon: "close",
           tone: "secondary",
-          onClick: () => setSelectedFile([]),
+          onClick: () => {
+            setSelectedFile([]);
+            if (clipboardAvailable) onClearClipboard();
+          },
         }}
       />
       <NavigationBreadcrumb />
@@ -894,7 +904,7 @@ export default function Items({
               <div style={{ height: topSpacerHeight }} aria-hidden="true" />
             )}
             <div
-              className={`gap-2 grid h-auto min-h-0 ${display === "grid" ? "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6" : ""}`}
+              className={`grid h-auto min-h-0 ${display === "grid" ? "gap-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6" : "gap-1"}`}
             >
               {visibleItems.map((file, idx) => (
                 <div
@@ -904,6 +914,9 @@ export default function Items({
                 >
                   <File
                     file={file}
+                    index={startRow * cols + idx}
+                    totalCount={sortedFileList.length}
+                    columns={cols}
                     thumbnail={thumbnails[file.path]}
                     isSelected={selectedSet.has(file.id)}
                     isBookmarked={isBookmarked(file.path)}

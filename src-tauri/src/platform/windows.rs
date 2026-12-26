@@ -3,6 +3,10 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_NORMAL;
+use windows::core::{HSTRING, w};
+
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
 
@@ -61,11 +65,15 @@ pub fn open_with(path: &Path) -> Result<(), String> {
             .map_err(|e| format!("Failed to open folder in Explorer: {e}"));
     }
 
-    Command::new("rundll32.exe")
-        .args(["shell32.dll,OpenAs_RunDLL", &path.to_string_lossy()])
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Failed to open 'Open with' dialog: {e}"))
+    let file = HSTRING::from(path);
+    let result = unsafe { ShellExecuteW(None, w!("openas"), &file, None, None, SW_NORMAL) };
+    let result = result.0 as usize;
+    if result <= 32 {
+        return Err(format!(
+            "Failed to open 'Open with' dialog (error {result})"
+        ));
+    }
+    Ok(())
 }
 
 pub fn start_external_drag(

@@ -44,6 +44,14 @@ import { PreferencesProvider, usePreferences } from "./api/preferences";
 import Bookmark from "./components/block/Bookmark";
 import Trash from "./components/block/Trash";
 
+const joinPath = (parent: string, name: string) => {
+  if (!parent) return name;
+  const separator = parent.includes("\\") ? "\\" : "/";
+  const base = parent.replace(/[\\/]+$/, "");
+  if (!base) return `${separator}${name}`;
+  return `${base}${separator}${name}`;
+};
+
 function AppContent() {
   const { language, t } = usePreferences();
   const {
@@ -88,6 +96,9 @@ function AppContent() {
     )[]
   >([]);
   const [propertiesLoading, setPropertiesLoading] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [snackbar, setSnackbar] = useState<{
     open: boolean;
     message: string;
@@ -311,6 +322,14 @@ function AppContent() {
     setClipboardOperation(targets, "copy");
   const cutItems = (targets: ContextMenuTarget[]) =>
     setClipboardOperation(targets, "cut");
+
+  const clearClipboard = () => {
+    lastWrittenClipboardKey.current = "";
+    setClipboard(null);
+    fsApi.clearClipboard().catch((error) =>
+      showSnackbar(t("Failed to clear clipboard: {error}", { error }), "error"),
+    );
+  };
 
   const pasteItems = (
     destination: string,
@@ -543,6 +562,34 @@ function AppContent() {
     setDialogOpen(true);
   };
 
+  const openNewFolderDialog = () => {
+    setMobileSidebarOpen(false);
+    setNewFolderName("");
+    setNewFolderOpen(true);
+  };
+
+  const createNewFolder = () => {
+    const name = newFolderName.trim();
+    if (!name || name === "." || name === ".." || /[\\/]/.test(name)) {
+      showSnackbar(t("Invalid folder name"), "error");
+      return;
+    }
+    if (!currentPath || creatingFolder) return;
+    setCreatingFolder(true);
+    fsApi
+      .createFolder(joinPath(currentPath, name))
+      .then(() => {
+        setNewFolderOpen(false);
+        setNewFolderName("");
+        refresh();
+        showSnackbar(t("Folder created successfully"), "create_new_folder");
+      })
+      .catch((error) =>
+        showSnackbar(t("Failed to create folder: {error}", { error }), "error"),
+      )
+      .finally(() => setCreatingFolder(false));
+  };
+
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (
@@ -550,6 +597,7 @@ function AppContent() {
         dialogOpen ||
         renameOpen ||
         propertiesOpen ||
+        newFolderOpen ||
         event.defaultPrevented
       ) {
         return;
@@ -658,6 +706,7 @@ function AppContent() {
         dialogOpen ||
         renameOpen ||
         propertiesOpen ||
+        newFolderOpen ||
         event.defaultPrevented
       ) {
         return;
@@ -682,6 +731,7 @@ function AppContent() {
     dialogOpen,
     renameOpen,
     propertiesOpen,
+    newFolderOpen,
     contextMenu,
     contextTargets,
     currentPath,
@@ -766,6 +816,7 @@ function AppContent() {
       clipboardAvailable={Boolean(clipboard?.items.length)}
       onCopy={copyItems}
       onCut={cutItems}
+      onClearClipboard={clearClipboard}
       onPaste={(destination) =>
         pasteItems(destination ?? currentPath)
       }
@@ -854,6 +905,41 @@ function AppContent() {
             leadingIcon="edit"
             value={renameValue}
             onChange={(event) => setRenameValue(event.target.value)}
+          />
+        </Dialog>
+        <Dialog
+          open={newFolderOpen}
+          onClose={() => setNewFolderOpen(false)}
+          icon="create_new_folder"
+          title={t("New Folder")}
+          actions={
+            <>
+              <Button
+                onClick={createNewFolder}
+                disabled={creatingFolder || !newFolderName.trim()}
+              >
+                {t("Create")}
+              </Button>
+              <Button
+                variant="text"
+                onClick={() => setNewFolderOpen(false)}
+              >
+                {t("Cancel")}
+              </Button>
+            </>
+          }
+        >
+          <TextField
+            label={t("Folder name")}
+            leadingIcon="create_new_folder"
+            autoFocus
+            value={newFolderName}
+            onChange={(event) => setNewFolderName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && newFolderName.trim()) {
+                createNewFolder();
+              }
+            }}
           />
         </Dialog>
         <Dialog
@@ -982,6 +1068,7 @@ function AppContent() {
                 selectedItems={file}
                 onCutSelected={() => cutItems(file.map(toMenuTarget))}
                 onCopySelected={() => copyItems(file.map(toMenuTarget))}
+                onCreateFolder={openNewFolderDialog}
                 onDeleteSelected={() =>
                   deleteSelectedItems(file.map(toMenuTarget))
                 }
@@ -998,13 +1085,11 @@ function AppContent() {
                     icon="menu"
                     shape="icon"
                     variant="tonal"
-                    size="lg"
                     aria-label={t("Open navigation menu")}
                     onClick={() => setMobileSidebarOpen(true)}
                   />
                   <Button
                     icon="search"
-                    size="lg"
                     align="start"
                     variant="tonal"
                     className="app-search-button grow"
@@ -1016,7 +1101,6 @@ function AppContent() {
                   <Button
                     className="app-terminal-button"
                     icon="terminal"
-                    size="lg"
                     align="start"
                     shortcut="`"
                     onClick={() =>

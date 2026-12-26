@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export type FileItem = {
   id: string;
@@ -114,6 +115,9 @@ export const fsApi = {
   listDrives: () =>
     invoke<DriveInfo[]>("list_drives"),
 
+  listenDrivesChanged: (handler: (drives: DriveInfo[]) => void) =>
+    listen<DriveInfo[]>("drives-changed", (event) => handler(event.payload)),
+
   listDirectory: (path: string, showHidden = false) =>
     invoke<DirListing>("list_directory", { path, showHidden }),
 
@@ -181,6 +185,9 @@ export const fsApi = {
 
   readClipboardFiles: () =>
     invoke<string[]>("read_clipboard_files"),
+
+  clearClipboard: () =>
+    invoke<void>("clear_clipboard"),
 
   startExternalDrag: (paths: string[]) =>
     invoke<void>("start_external_drag", { paths }),

@@ -50,17 +50,46 @@ export function NavigationProvider({
   const currentPath = history[historyIndex] ?? "";
 
   useEffect(() => {
-    Promise.all([fsApi.getStandardFolders(), fsApi.listDrives()]).then(
-      ([folders, driveList]) => {
-        setStandardFolders(folders);
-        setDrives(driveList);
-        const initial = folders.home ?? driveList[0]?.mount_point ?? "";
-        if (initial) {
-          setHistory([initial]);
-          setHistoryIndex(0);
-        }
-      },
-    );
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    let latestDrives: DriveInfo[] | undefined;
+
+    const loadInitialData = async () => {
+      const unlistenFn = await fsApi
+        .listenDrivesChanged((driveList) => {
+          latestDrives = driveList;
+          if (!disposed) setDrives(driveList);
+        })
+        .catch(() => undefined);
+
+      if (disposed) {
+        unlistenFn?.();
+        return;
+      }
+      unlisten = unlistenFn;
+
+      const [folders, driveList] = await Promise.all([
+        fsApi.getStandardFolders(),
+        fsApi.listDrives(),
+      ]);
+      if (disposed) return;
+
+      setStandardFolders(folders);
+      const initialDrives = latestDrives ?? driveList;
+      setDrives(initialDrives);
+      const initial = folders.home ?? initialDrives[0]?.mount_point ?? "";
+      if (initial) {
+        setHistory([initial]);
+        setHistoryIndex(0);
+      }
+    };
+
+    void loadInitialData();
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
 
   const navigateTo = useCallback(

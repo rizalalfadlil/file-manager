@@ -9,6 +9,7 @@ import {
   ProgressSnackbar,
   ScrollArea,
   Snackbar,
+  Tooltip,
 } from "../expressive";
 import {
   FileItem,
@@ -20,6 +21,7 @@ import {
 } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
 import { usePreferences } from "../../api/preferences";
+import { getItemBorderRadius } from "./File";
 import "./Trash.css";
 
 type TabId = "large" | "trash";
@@ -61,7 +63,7 @@ function fileTypeLabel(file: FileItem, t: (key: string) => string) {
 export default function Trash() {
   const { standardFolders } = useNavigation();
   const { language, t } = usePreferences();
-  const [currentTab, setCurrentTab] = useState<TabId>("large");
+  const [currentTab, setCurrentTab] = useState<TabId>("trash");
   const [largeFiles, setLargeFiles] = useState<FileItem[]>([]);
   const [largeSelection, setLargeSelection] = useState<string[]>([]);
   const [scanState, setScanState] = useState<ScanState>("scanning");
@@ -86,8 +88,8 @@ export default function Trash() {
 
   const locale = language === "id" ? "id-ID" : "en-US";
   const tabs = [
-    { value: "large", label: t("Large files") },
     { value: "trash", label: t("Trash") },
+    { value: "large", label: t("Large files") },
   ];
 
   const selectedLargeFiles = useMemo(
@@ -345,7 +347,7 @@ export default function Trash() {
 
               {scanState === "scanning" && (
                 <div className="trash-page__scan-status">
-                  <LinearProgress />
+                  <LinearProgress variant="wavy" />
                   <span>
                     {t("Folders scanned: {count}", {
                       count: scannedDirectories,
@@ -429,18 +431,34 @@ export default function Trash() {
                       <motion.article
                         key={file.path}
                         role="listitem"
-                        className={`trash-file-row${selected ? " is-selected" : ""}`}
+                        className={`md-file-item trash-file-row flex w-full min-h-11 items-center gap-3 px-4 py-2${selected ? " is-selected" : ""}`}
+                        style={{
+                          borderRadius: getItemBorderRadius(
+                            "list",
+                            index,
+                            largeFiles.length,
+                            1,
+                          ),
+                        }}
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{
                           duration: 0.16,
                           delay: Math.min(index * 0.025, 0.2),
                         }}
+                        onClick={() =>
+                          toggleSelection(
+                            largeSelection,
+                            setLargeSelection,
+                            file.path,
+                          )
+                        }
                       >
                         <input
                           type="checkbox"
                           checked={selected}
                           aria-label={t("Select {name}", { name: file.name })}
+                          onClick={(event) => event.stopPropagation()}
                           onChange={() =>
                             toggleSelection(
                               largeSelection,
@@ -449,20 +467,39 @@ export default function Trash() {
                             )
                           }
                         />
-                        <span className="trash-file-row__icon">
+                        <span
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                          style={{
+                            backgroundColor:
+                              "var(--md-sys-color-surface-container)",
+                          }}
+                        >
                           <Icon
                             name={FILE_ICONS[file.type] ?? "draft"}
-                            size={22}
+                            size={20}
+                            style={{
+                              color: "var(--md-sys-color-primary)",
+                            }}
                           />
                         </span>
-                        <div className="trash-file-row__details">
-                          <strong title={file.name}>{file.name}</strong>
-                          <span title={file.path}>{file.path}</span>
-                        </div>
-                        <div className="trash-file-row__meta">
-                          <strong>{formatBytes(file.size)}</strong>
-                          <span>{fileTypeLabel(file, t)}</span>
-                        </div>
+                        <Tooltip
+                          className="min-w-0 flex-1"
+                          placement="top"
+                          content={file.name}
+                          supportingText={
+                            <span className="flex flex-col gap-1">
+                              <span className="break-all">{file.path}</span>
+                              <span>
+                                {formatBytes(file.size)} ·{" "}
+                                {fileTypeLabel(file, t)}
+                              </span>
+                            </span>
+                          }
+                        >
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                            {file.name}
+                          </span>
+                        </Tooltip>
                       </motion.article>
                     );
                   })}
@@ -567,7 +604,7 @@ export default function Trash() {
                 </div>
               </div>
 
-              {trashLoading && <LinearProgress />}
+              {trashLoading && <LinearProgress variant="wavy" />}
               {trashError ? (
                 <div className="trash-page__empty">
                   <Icon name="error" size={36} />
@@ -586,22 +623,44 @@ export default function Trash() {
                             locale,
                           )
                         : t("Date unavailable");
+                    const sizeText =
+                      item.size_bytes !== null
+                        ? formatBytes(item.size_bytes)
+                        : t("{count} items", {
+                            count: item.entry_count ?? 0,
+                          });
                     return (
                       <motion.article
                         key={item.id}
                         role="listitem"
-                        className={`trash-file-row${selected ? " is-selected" : ""}`}
+                        className={`md-file-item trash-file-row flex w-full min-h-11 items-center gap-3 px-4 py-2${selected ? " is-selected" : ""}`}
+                        style={{
+                          borderRadius: getItemBorderRadius(
+                            "list",
+                            index,
+                            trashItems.length,
+                            1,
+                          ),
+                        }}
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{
                           duration: 0.16,
                           delay: Math.min(index * 0.025, 0.2),
                         }}
+                        onClick={() =>
+                          toggleSelection(
+                            trashSelection,
+                            setTrashSelection,
+                            item.id,
+                          )
+                        }
                       >
                         <input
                           type="checkbox"
                           checked={selected}
                           aria-label={t("Select {name}", { name: item.name })}
+                          onClick={(event) => event.stopPropagation()}
                           onChange={() =>
                             toggleSelection(
                               trashSelection,
@@ -610,25 +669,40 @@ export default function Trash() {
                             )
                           }
                         />
-                        <span className="trash-file-row__icon">
-                          <Icon name="delete" size={22} />
+                        <span
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                          style={{
+                            backgroundColor:
+                              "var(--md-sys-color-surface-container)",
+                          }}
+                        >
+                          <Icon
+                            name="delete"
+                            size={20}
+                            style={{
+                              color: "var(--md-sys-color-primary)",
+                            }}
+                          />
                         </span>
-                        <div className="trash-file-row__details">
-                          <strong title={item.name}>{item.name}</strong>
-                          <span title={item.original_path}>
-                            {t("Original location")}: {item.original_path}
+                        <Tooltip
+                          className="min-w-0 flex-1"
+                          placement="top"
+                          content={item.name}
+                          supportingText={
+                            <span className="flex flex-col gap-1">
+                              <span className="break-all">
+                                {t("Original location")}: {item.original_path}
+                              </span>
+                              <span>
+                                {sizeText} · {deletedDate}
+                              </span>
+                            </span>
+                          }
+                        >
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                            {item.name}
                           </span>
-                        </div>
-                        <div className="trash-file-row__meta">
-                          <strong>
-                            {item.size_bytes !== null
-                              ? formatBytes(item.size_bytes)
-                              : t("{count} items", {
-                                  count: item.entry_count ?? 0,
-                                })}
-                          </strong>
-                          <span>{deletedDate}</span>
-                        </div>
+                        </Tooltip>
                       </motion.article>
                     );
                   })}

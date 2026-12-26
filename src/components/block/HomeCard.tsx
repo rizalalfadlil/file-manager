@@ -94,7 +94,7 @@ export default function HomeCard() {
 
   return (
     <Carousel
-      layout="center-aligned-hero"
+      // layout="center-aligned-hero"
       height={176}
       ariaLabel={t("Quick access")}
       items={shortcuts.map((item) => {

@@ -96,10 +96,7 @@ export const getContextMenuItems = (
     if (actions.onOpenWith) {
       items.push({
         id: "open-with",
-        label:
-          target.kind === "folder" || target.kind === "drive"
-            ? t("Open in System Explorer")
-            : t("Open with..."),
+        label: t("Open with..."),
         icon: "open_with",
         onSelect: () => actions.onOpenWith?.(target),
       });
@@ -160,9 +157,7 @@ export const getContextMenuItems = (
       },
       {
         id: "bookmark",
-        label: allActionableBookmarked
-          ? t("Remove Bookmark")
-          : t("Bookmark"),
+        label: allActionableBookmarked ? t("Remove Bookmark") : t("Bookmark"),
         icon: allActionableBookmarked ? "bookmark_remove" : "bookmark_add",
         onSelect: () =>
           allActionableBookmarked

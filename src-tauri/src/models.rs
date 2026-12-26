@@ -28,7 +28,7 @@ pub struct DirListing {
     pub items: Vec<FileItemDto>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DriveInfo {
     pub name: String,
     pub mount_point: String,

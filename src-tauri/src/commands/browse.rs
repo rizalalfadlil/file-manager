@@ -1,12 +1,12 @@
 use std::fs;
 use std::io::Cursor;
 use std::path::{Component, Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use image::ImageFormat;
-use sysinfo::Disks;
-use tauri::Manager;
+use sysinfo::{Disk, DiskRefreshKind, Disks};
+use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::models::{
@@ -16,6 +16,8 @@ use crate::models::{
 use crate::platform;
 
 const MAX_SCAN_DIRECTORIES_PER_BATCH: usize = 24;
+const DRIVE_WATCH_INTERVAL: Duration = Duration::from_secs(1);
+const DRIVES_CHANGED_EVENT: &str = "drives-changed";
 
 fn to_unix_ms(time: std::io::Result<SystemTime>) -> Option<u64> {
     time.ok()
@@ -167,38 +169,61 @@ pub fn get_standard_folders(app: tauri::AppHandle) -> Result<StandardFolders, St
     })
 }
 
+fn drive_refresh_kind() -> DiskRefreshKind {
+    DiskRefreshKind::nothing().with_storage()
+}
+
+fn disk_to_drive_info(disk: &Disk) -> DriveInfo {
+    let total = disk.total_space();
+    let available = disk.available_space();
+    let used = total.saturating_sub(available);
+    let mount = disk.mount_point().to_string_lossy().into_owned();
+    let raw_name = disk.name().to_string_lossy().into_owned();
+    let name = if raw_name.trim().is_empty() {
+        mount.trim_end_matches(['\\', '/']).to_string()
+    } else {
+        raw_name
+    };
+
+    DriveInfo {
+        name: if name.is_empty() { mount.clone() } else { name },
+        mount_point: mount,
+        total_space: total,
+        available_space: available,
+        used_space: used,
+        file_system: disk.file_system().to_string_lossy().into_owned(),
+        is_removable: disk.is_removable(),
+    }
+}
+
+fn collect_drives(disks: &Disks) -> Vec<DriveInfo> {
+    let mut drives: Vec<DriveInfo> = disks.list().iter().map(disk_to_drive_info).collect();
+    drives.sort_by(|a, b| a.mount_point.cmp(&b.mount_point));
+    drives
+}
+
 #[tauri::command]
 pub fn list_drives() -> Result<Vec<DriveInfo>, String> {
-    let disks = Disks::new_with_refreshed_list();
-    let mut drives: Vec<DriveInfo> = disks
-        .list()
-        .iter()
-        .map(|d| {
-            let total = d.total_space();
-            let available = d.available_space();
-            let used = total.saturating_sub(available);
-            let mount = d.mount_point().to_string_lossy().into_owned();
-            let raw_name = d.name().to_string_lossy().into_owned();
-            let name = if raw_name.trim().is_empty() {
-                mount.trim_end_matches(['\\', '/']).to_string()
-            } else {
-                raw_name
-            };
+    let disks = Disks::new_with_refreshed_list_specifics(drive_refresh_kind());
+    Ok(collect_drives(&disks))
+}
 
-            DriveInfo {
-                name: if name.is_empty() { mount.clone() } else { name },
-                mount_point: mount,
-                total_space: total,
-                available_space: available,
-                used_space: used,
-                file_system: d.file_system().to_string_lossy().into_owned(),
-                is_removable: d.is_removable(),
+pub fn start_drive_watcher(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut disks = Disks::new();
+        disks.refresh_specifics(true, drive_refresh_kind());
+        let mut previous_drives = collect_drives(&disks);
+
+        loop {
+            std::thread::sleep(DRIVE_WATCH_INTERVAL);
+            disks.refresh_specifics(true, drive_refresh_kind());
+            let drives = collect_drives(&disks);
+            if drives != previous_drives {
+                previous_drives = drives.clone();
+                let _ = app.emit(DRIVES_CHANGED_EVENT, drives);
             }
-        })
-        .collect();
-
-    drives.sort_by(|a, b| a.mount_point.cmp(&b.mount_point));
-    Ok(drives)
+        }
+    });
 }
 
 #[tauri::command]
@@ -553,8 +578,10 @@ pub fn open_terminal(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_with(path: String) -> Result<(), String> {
-    platform::open_with(Path::new(&path))
+pub async fn open_with(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || platform::open_with(Path::new(&path)))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]

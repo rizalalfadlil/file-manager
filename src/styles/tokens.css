@@ -595,6 +595,95 @@
 }
 
 /* ==========================================================================
+   Inverse Surface Roles for Dynamic Palettes
+   Used by snackbar, tooltip and other inverse-surface components.
+   ========================================================================== */
+
+[data-palette="sage"] {
+  --md-sys-color-inverse-surface: #303632;
+  --md-sys-color-inverse-on-surface: #dee4df;
+  --md-sys-color-inverse-primary: #8bd6b0;
+}
+
+[data-theme="dark"][data-palette="sage"] {
+  --md-sys-color-inverse-surface: #dee4df;
+  --md-sys-color-inverse-on-surface: #303632;
+  --md-sys-color-inverse-primary: #2d6a4f;
+}
+
+[data-palette="amber"] {
+  --md-sys-color-inverse-surface: #3d322e;
+  --md-sys-color-inverse-on-surface: #f0dfd9;
+  --md-sys-color-inverse-primary: #ffb599;
+}
+
+[data-theme="dark"][data-palette="amber"] {
+  --md-sys-color-inverse-surface: #f0dfd9;
+  --md-sys-color-inverse-on-surface: #3d322e;
+  --md-sys-color-inverse-primary: #9a4522;
+}
+
+[data-palette="ocean"] {
+  --md-sys-color-inverse-surface: #32353a;
+  --md-sys-color-inverse-on-surface: #e1e2e8;
+  --md-sys-color-inverse-primary: #9ecaFF;
+}
+
+[data-theme="dark"][data-palette="ocean"] {
+  --md-sys-color-inverse-surface: #e0e2e8;
+  --md-sys-color-inverse-on-surface: #32353a;
+  --md-sys-color-inverse-primary: #0061a4;
+}
+
+[data-palette="crimson"] {
+  --md-sys-color-inverse-surface: #3d3231;
+  --md-sys-color-inverse-on-surface: #f0dedc;
+  --md-sys-color-inverse-primary: #ffb4ab;
+}
+
+[data-theme="dark"][data-palette="crimson"] {
+  --md-sys-color-inverse-surface: #f0dedc;
+  --md-sys-color-inverse-on-surface: #3d3231;
+  --md-sys-color-inverse-primary: #b3261e;
+}
+
+[data-palette="teal"] {
+  --md-sys-color-inverse-surface: #2f3636;
+  --md-sys-color-inverse-on-surface: #dde4e3;
+  --md-sys-color-inverse-primary: #80d5d4;
+}
+
+[data-theme="dark"][data-palette="teal"] {
+  --md-sys-color-inverse-surface: #dde4e3;
+  --md-sys-color-inverse-on-surface: #2f3636;
+  --md-sys-color-inverse-primary: #006a6a;
+}
+
+[data-palette="indigo"] {
+  --md-sys-color-inverse-surface: #34343b;
+  --md-sys-color-inverse-on-surface: #e3e1e9;
+  --md-sys-color-inverse-primary: #bac3ff;
+}
+
+[data-theme="dark"][data-palette="indigo"] {
+  --md-sys-color-inverse-surface: #e3e1e9;
+  --md-sys-color-inverse-on-surface: #34343b;
+  --md-sys-color-inverse-primary: #3f51b5;
+}
+
+[data-palette="rose"] {
+  --md-sys-color-inverse-surface: #3c3235;
+  --md-sys-color-inverse-on-surface: #efdfe1;
+  --md-sys-color-inverse-primary: #ffb0c8;
+}
+
+[data-theme="dark"][data-palette="rose"] {
+  --md-sys-color-inverse-surface: #efdfe1;
+  --md-sys-color-inverse-on-surface: #3c3235;
+  --md-sys-color-inverse-primary: #984061;
+}
+
+/* ==========================================================================
    Shape, Motion, Typography & Elevation Tokens
    ========================================================================== */
 :root {

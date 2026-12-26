@@ -8,6 +8,9 @@ This template should help get you started developing with Tauri, React and Types
 
 
 ## to do :
+### Known Issues
+- Open with button not working on Windows
+- Lag in trash page
 ### Basic Features 
 - cleanup & trash page
 - pinned files

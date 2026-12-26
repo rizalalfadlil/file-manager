@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Button, Icon, LinearProgress, ScrollArea } from "../expressive";
+import { Button, Icon, LinearProgress, ScrollArea, Tooltip } from "../expressive";
 import { formatBytes, fsApi, ItemProperties } from "../../api/fs";
 import { BookmarkEntry, useBookmarks } from "../../api/bookmarks";
 import { usePreferences } from "../../api/preferences";
+import { getItemBorderRadius } from "./File";
 import "./Bookmark.css";
 
 type BookmarkDetails = {
@@ -206,7 +207,15 @@ export default function Bookmark({
                 <motion.article
                   key={item.entry.path}
                   role="listitem"
-                  className={`bookmark-row${missing ? " is-missing" : ""}`}
+                  className={`md-file-item bookmark-row flex w-full min-h-11 items-center gap-3 px-4 py-2${missing ? " is-missing" : ""}`}
+                  style={{
+                    borderRadius: getItemBorderRadius(
+                      "list",
+                      index,
+                      items.length,
+                      1,
+                    ),
+                  }}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
@@ -214,23 +223,52 @@ export default function Bookmark({
                     duration: 0.16,
                     delay: Math.min(index * 0.025, 0.2),
                   }}
+                  onClick={() => openItem(item)}
                 >
-                  <span className="bookmark-row__icon">
-                    <Icon name={iconName} size={22} />
+                  <span
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    style={{
+                      backgroundColor: missing
+                        ? "color-mix(in srgb, var(--md-sys-color-error) 14%, var(--md-sys-color-surface-container))"
+                        : "var(--md-sys-color-surface-container)",
+                    }}
+                  >
+                    <Icon
+                      name={iconName}
+                      size={20}
+                      style={{
+                        color: missing
+                          ? "var(--md-sys-color-error)"
+                          : "var(--md-sys-color-primary)",
+                      }}
+                    />
                   </span>
-                  <div className="bookmark-row__details">
-                    <strong title={name}>{name}</strong>
-                    <span title={item.entry.path}>{item.entry.path}</span>
-                    <span className="bookmark-row__added">
-                      {t("Added")}: {formatDate(item.entry.addedAt)}
+                  <Tooltip
+                    className="min-w-0 flex-1"
+                    placement="top"
+                    content={name}
+                    supportingText={
+                      <span className="flex flex-col gap-1">
+                        <span className="break-all">{item.entry.path}</span>
+                        <span>
+                          {properties
+                            ? `${sizeText} · ${statusText} · ${t("Modified")}: ${formatDate(properties.modified)}`
+                            : statusText}
+                        </span>
+                        <span>
+                          {t("Added")}: {formatDate(item.entry.addedAt)}
+                        </span>
+                      </span>
+                    }
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      {name}
                     </span>
-                  </div>
-                  <div className="bookmark-row__meta">
-                    <strong>{sizeText}</strong>
-                    <span>{statusText}</span>
-                    <span>{formatDate(properties?.modified)}</span>
-                  </div>
-                  <div className="bookmark-row__actions">
+                  </Tooltip>
+                  <div
+                    className="ml-auto flex shrink-0 items-center gap-1"
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <Button
                       icon={properties?.is_dir ? "folder_open" : "open_in_new"}
                       variant="tonal"

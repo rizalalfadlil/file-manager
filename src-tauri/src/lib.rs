@@ -8,6 +8,10 @@ use commands::{browse, fs_ops};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            browse::start_drive_watcher(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             // Browse, metadata, thumbnail & navigation commands
             browse::get_standard_folders,
@@ -35,6 +39,7 @@ pub fn run() {
             fs_ops::delete_permanently,
             fs_ops::write_clipboard_files,
             fs_ops::read_clipboard_files,
+            fs_ops::clear_clipboard,
             fs_ops::start_external_drag,
         ])
         .run(tauri::generate_context!())
