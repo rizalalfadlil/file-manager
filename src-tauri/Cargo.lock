@@ -1067,24 +1067,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fm"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "clipboard-rs",
- "drag",
- "image",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "trash",
- "windows 0.62.2",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2240,6 +2222,24 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mochi-hako"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "clipboard-rs",
+ "drag",
+ "image",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "trash",
+ "windows 0.62.2",
 ]
 
 [[package]]

@@ -66,8 +66,27 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
   const [phase, setPhase] = useState(0);
   const [amplitude, setAmplitude] = useState(targetAmplitude);
   const amplitudeRef = useRef(targetAmplitude);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [svgWidth, setSvgWidth] = useState(360);
   const isAtProgressBoundary =
     isDeterminate && (clamped <= 0 || clamped >= 100);
+
+  useEffect(() => {
+    if (variant !== "wavy") return;
+
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const updateWidth = () => {
+      const width = svg.getBoundingClientRect().width;
+      if (width > 0) setSvgWidth(width);
+    };
+
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [variant]);
 
   useEffect(() => {
     const startAmplitude = amplitudeRef.current;
@@ -152,7 +171,6 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
   }
 
   // Wavy Linear Progress (SVG) — flattens smoothly to straight line at 100%
-  const svgWidth = 360;
   const wavelength = 24;
   const svgHeight = Math.max(18, strokeWidth + baseAmplitude * 2 + 4);
   const cy = svgHeight / 2;
@@ -192,6 +210,7 @@ export const LinearProgress: React.FC<LinearProgressProps> = ({
       style={{ width: "100%", display: "flex", alignItems: "center" }}
     >
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         preserveAspectRatio="none"
         style={{ width: "100%", height: svgHeight, overflow: "visible" }}

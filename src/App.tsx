@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogOriginRect,
   LinearProgress,
+  LoadingIndicator,
   ProgressSnackbar,
   Snackbar,
   TextField,
@@ -62,6 +63,7 @@ function AppContent() {
     goBack,
     goForward,
     goUp,
+    isReady,
   } = useNavigation();
   const { isBookmarked, bookmarkPaths, unbookmarkPaths } = useBookmarks();
   const [showExample, setShowExample] = useState(false);
@@ -127,7 +129,9 @@ function AppContent() {
   const [searching, setSearching] = useState(false);
   const [currentPage, setCurrentPage] = useState<"files" | "settings" | "bookmark" | "trash">("files");
 
-
+  useEffect(() => {
+    document.getElementById("app-splash")?.remove();
+  }, []);
 
   const showSnackbar = (
     message: string,
@@ -839,6 +843,14 @@ function AppContent() {
       }}
     >
       <div className="select-none" onContextMenu={(e) => e.preventDefault()}>
+        {!isReady && (
+          <div className="app-loading-screen" role="status" aria-label={t("Loading")}>
+            <LoadingIndicator size={56} />
+            <span className="md-body-medium app-loading-screen__label">
+              {t("Loading")}
+            </span>
+          </div>
+        )}
         <Search
           dialogOpen={dialogOpen}
           setDialogOpen={setDialogOpen}

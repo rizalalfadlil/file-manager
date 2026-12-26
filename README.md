@@ -27,8 +27,8 @@ This template should help get you started developing with Tauri, React and Types
 ### Installation
 1. Clone the repository:
    ```bash
-   git clone <your-repo-url>
-   cd fm
+   git clone https://github.com/rizalalfadlil/mochi-hako.git
+   cd mochi-hako
    ```
 2. Install dependencies:
    ```bash

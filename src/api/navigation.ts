@@ -21,6 +21,7 @@ export type NavigationContextValue = {
   breadcrumbs: BreadcrumbItem[];
   setBreadcrumbs: (breadcrumbs: BreadcrumbItem[]) => void;
   refreshKey: number;
+  isReady: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   canGoUp: boolean;
@@ -46,6 +47,7 @@ export function NavigationProvider({
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [isReady, setIsReady] = useState(false);
 
   const currentPath = history[historyIndex] ?? "";
 
@@ -55,32 +57,36 @@ export function NavigationProvider({
     let latestDrives: DriveInfo[] | undefined;
 
     const loadInitialData = async () => {
-      const unlistenFn = await fsApi
-        .listenDrivesChanged((driveList) => {
-          latestDrives = driveList;
-          if (!disposed) setDrives(driveList);
-        })
-        .catch(() => undefined);
+      try {
+        const unlistenFn = await fsApi
+          .listenDrivesChanged((driveList) => {
+            latestDrives = driveList;
+            if (!disposed) setDrives(driveList);
+          })
+          .catch(() => undefined);
 
-      if (disposed) {
-        unlistenFn?.();
-        return;
-      }
-      unlisten = unlistenFn;
+        if (disposed) {
+          unlistenFn?.();
+          return;
+        }
+        unlisten = unlistenFn;
 
-      const [folders, driveList] = await Promise.all([
-        fsApi.getStandardFolders(),
-        fsApi.listDrives(),
-      ]);
-      if (disposed) return;
+        const [folders, driveList] = await Promise.all([
+          fsApi.getStandardFolders().catch(() => null),
+          fsApi.listDrives().catch(() => [] as DriveInfo[]),
+        ]);
+        if (disposed) return;
 
-      setStandardFolders(folders);
-      const initialDrives = latestDrives ?? driveList;
-      setDrives(initialDrives);
-      const initial = folders.home ?? initialDrives[0]?.mount_point ?? "";
-      if (initial) {
-        setHistory([initial]);
-        setHistoryIndex(0);
+        setStandardFolders(folders);
+        const initialDrives = latestDrives ?? driveList;
+        setDrives(initialDrives);
+        const initial = folders?.home ?? initialDrives[0]?.mount_point ?? "";
+        if (initial) {
+          setHistory([initial]);
+          setHistoryIndex(0);
+        }
+      } finally {
+        if (!disposed) setIsReady(true);
       }
     };
 
@@ -158,6 +164,7 @@ const activeDrive = currentPath
     breadcrumbs,
     setBreadcrumbs,
     refreshKey,
+    isReady,
     canGoBack,
     canGoForward,
     canGoUp,
