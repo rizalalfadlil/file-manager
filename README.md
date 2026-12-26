@@ -1,50 +1,107 @@
-# Tauri + React + Typescript
+# Mochi Hako (もち箱)
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+A modern, expressive desktop file manager built with **Tauri**, **React**, and **TypeScript**, designed around the **Material 3 Expressive** aesthetic.
 
-## Recommended IDE Setup
+> *Hako* (箱) means "box" or "container" in Japanese. **Mochi Hako** is part of the **Mochi** suite—built to blend seamlessly with dynamic, rounded, and expressive Linux desktop environments.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## ✨ Features
 
+* **Material 3 Expressive UI:** Custom component library featuring rounded surfaces, shape morphing, floating toolbars, snackbars, and smooth expressive tokens.
 
-## to do :
-### Known Issues
-- Open with button not working on Windows
-- Lag in trash page
-### Basic Features 
-- cleanup & trash page
-- pinned files
-### Additional Features
-- Browse Archive Files
+* **Dynamic Theming:** Easily adapts to dynamic color palettes (such as `matugen` / `pywal` schemes) via CSS variables.
 
-## Getting Started
+* **Fast & Lightweight Backend:** Powered by Rust & Tauri for responsive file system browsing and operations.
+
+* **Everyday File Management:**
+
+  * Sidebar with customizable **Bookmarks**, **Directory Tree**, and **Drives & Mounts**.
+
+  * Interactive **Breadcrumbs**, **Back/Forward/Up** navigation, and real-time **Search**.
+
+  * Grid & List views with drag-and-drop support.
+
+  * **Trash** management integrated with system directories.
+
+  * Core file operations: copy, cut, paste, rename, delete, and create new files/folders.
+
+* **Built-in Component Showcase:** Includes a dedicated showcase view to preview and test the custom `expressive` UI components.
+
+## 🛠️ Tech Stack
+
+* **Frontend:** React, TypeScript, Vite, Vanilla CSS (Material 3 Expressive Design Tokens)
+
+* **Backend:** Rust, Tauri
+
+* **Platform Support:** Linux (primary focus), Windows
+
+## 📁 Project Structure
+
+```
+mochi-hako/
+├── src/
+│   ├── api/            # Tauri bindings (fs, navigation, bookmarks, dragDrop, theme, preferences)
+│   ├── components/
+│   │   ├── block/      # App-specific blocks (Sidebar, Items, Drives, Trash, Search, Breadcrumb)
+│   │   └── expressive/ # Custom Material 3 Expressive UI components (Button, Card, Menu, Dialog, etc.)
+│   ├── styles/         # Design tokens (tokens.css) and expressive styles (expressive.css)
+│   ├── App.tsx         # Main application entry
+│   └── Showcase.tsx    # UI component showcase
+└── src-tauri/
+    └── src/
+        ├── commands/   # Rust Tauri commands (browse, fs_ops)
+        └── platform/   # OS-specific integrations (linux.rs, windows.rs)
+
+```
+
+## 🚀 Getting Started
 
 ### Prerequisites
-- [Rust](https://www.rust-lang.org/)
-- [Node.js](https://nodejs.org/)
-- [Tauri CLI](https://tauri.app/v1/guides/getting-started/prerequisites)
 
-### Installation
-1. Clone the repository:
-   ```bash
+Make sure you have the following installed:
+
+* [Node.js](https://nodejs.org/) (v18+ recommended)
+
+* [Rust & Cargo](https://www.rust-lang.org/tools/install)
+
+* Tauri system dependencies for your OS (on Linux/Arch, ensure `webkit2gtk-4.1`, `base-devel`, `curl`, `wget`, `file`, `openssl`, `libappindicator-gtk3`, `librsvg`, etc. are installed).
+
+### Development
+
+1. **Clone the repository:**
+
+   ```
    git clone https://github.com/rizalalfadlil/mochi-hako.git
    cd mochi-hako
+   
    ```
-2. Install dependencies:
-   ```bash
+
+2. **Install frontend dependencies:**
+
+   ```
    npm install
+   
    ```
-3. Run the application in development mode:
-   ```bash
+
+3. **Run in development mode:**
+
+   ```
    npm run tauri dev
-   ```
-4. Build the production application:
-   ```bash
-   npm run tauri build
+   
    ```
 
-## Project Structure
-- `src/`: Frontend source code (React + TypeScript)
-- `src-tauri/`: Backend source code (Rust)
-- `public/`: Static assets
+### Build
 
+To build the production binary/bundle:
+
+```
+npm run tauri build
+
+```
+
+## 🗺️ Companion App
+
+* **Mochi Oto** *(planned)* — A companion media player sharing the same Material 3 Expressive design language.
+
+## 📄 License
+
+This project is open source. Feel free to customize and use it for your own desktop setup!
