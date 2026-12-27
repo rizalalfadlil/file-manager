@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Button, ScrollArea } from "../expressive";
+import { Button, ScrollArea, Tooltip } from "../expressive";
 import { ClipboardState, FileItem } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
 import DirectoryTree from "./DirectoryTree";
@@ -179,46 +179,62 @@ export default function Sidebar({
               </Button>
             </div>
             <div className="pt-4 hidden [@media(max-height:800px)]:flex justify-between">
-              <Button
-                icon="home"
-                variant="text"
-                shape="icon"
-                size="lg"
-                disabled={!standardFolders?.home}
-                onClick={() =>
-                  standardFolders?.home && onNavigate(standardFolders.home)
-                }
+              <Tooltip
+                content={t("Home")}
+                placement="right"
               >
-                {t("Home")}
-              </Button>
-              <Button
-                onClick={openBookmark}
-                icon="bookmark"
-                variant="text"
-                size="lg"
-                shape="icon"
+                <Button
+                  onClick={() =>
+                    standardFolders?.home && onNavigate(standardFolders.home)
+                  }
+                  icon="home"
+                  variant="text"
+                  size="lg"
+                  shape="icon"
+                >
+                  {t("Home")}
+                </Button>
+              </Tooltip>
+              <Tooltip
+                content={t("Bookmark")} placement="right"
               >
-                {t("Bookmark")}
-              </Button>
-              <Button
-                color="error"
-                icon="delete"
-                variant="text"
-                size="lg"
-                shape="icon"
-                onClick={openTrash}
+                <Button
+                  onClick={openBookmark}
+                  icon="bookmark"
+                  variant="text"
+                  size="lg"
+                  shape="icon"
+                >
+                  {t("Bookmark")}
+                </Button>
+              </Tooltip>
+              <Tooltip
+                content={t("Trash")} placement="left"
               >
-                {t("Trash")}
-              </Button>
-              <Button
-                icon="settings"
-                variant="text"
-                size="lg"
-                shape="icon"
-                onClick={openSettings}
+                <Button
+                  color="error"
+                  icon="delete"
+                  variant="text"
+                  size="lg"
+                  shape="icon"
+                  onClick={openTrash}
+                >
+                  {t("Trash")}
+                </Button>
+              </Tooltip>
+              <Tooltip
+                content={t("Settings")} placement="left"
               >
-                {t("Settings")}
-              </Button>
+                <Button
+                  icon="settings"
+                  variant="text"
+                  size="lg"
+                  shape="icon"
+                  onClick={openSettings}
+                >
+                  {t("Settings")}
+                </Button>
+              </Tooltip>
             </div>
           </motion.section>
         )}

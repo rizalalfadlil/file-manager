@@ -1,28 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import {
   Button,
   ButtonGroup,
   Dialog,
-  Icon,
-  LinearProgress,
   ProgressSnackbar,
   ScrollArea,
   Snackbar,
-  Tooltip,
 } from "../expressive";
-import {
+import { fsApi } from "../../api/fs";
+import type {
   FileItem,
-  formatBytes,
-  fsApi,
   LargeFileScanBatch,
   StandardFolders,
   TrashItem,
 } from "../../api/fs";
 import { useNavigation } from "../../api/navigation";
 import { usePreferences } from "../../api/preferences";
-import { getItemBorderRadius } from "./File";
 import "./Trash.css";
+import LargeFilesPanel from "./LargeFilesPanel";
+import TrashItemsPanel from "./TrashItemsPanel";
 
 type TabId = "large" | "trash";
 type ConfirmationMode = "move" | "permanent" | "empty" | null;
@@ -39,26 +36,6 @@ const STANDARD_FOLDER_KEYS = [
   "videos",
   "music",
 ] as const;
-
-const FILE_ICONS: Record<string, string> = {
-  archive: "folder_zip",
-  audio: "audio_file",
-  code: "code",
-  document: "description",
-  executable: "terminal",
-  folder: "folder",
-  image: "image",
-  other: "draft",
-  presentation: "co_present",
-  spreadsheet: "table",
-  text: "text_snippet",
-  video: "video_file",
-};
-
-function fileTypeLabel(file: FileItem, t: (key: string) => string) {
-  if (file.is_dir) return t("Folder");
-  return t(`${file.type[0]?.toUpperCase() ?? ""}${file.type.slice(1)}`);
-}
 
 export default function Trash() {
   const { standardFolders } = useNavigation();
@@ -336,385 +313,41 @@ export default function Trash() {
 
         <AnimatePresence mode="wait" initial={false}>
           {currentTab === "large" ? (
-            <motion.section
+            <LargeFilesPanel
               key="large-files"
-              className="trash-page__panel flex min-h-0 flex-col gap-4"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.18 }}
-            >
-
-              {scanState === "scanning" && (
-                <div className="trash-page__scan-status">
-                  <LinearProgress variant="wavy" />
-                  <span>
-                    {t("Folders scanned: {count}", {
-                      count: scannedDirectories,
-                    })}
-                  </span>
-                </div>
-              )}
-
-              {scanWarnings.length > 0 && (
-                <details className="trash-page__warnings">
-                  <summary>
-                    {t("Some folders could not be scanned ({count})", {
-                      count: scanWarnings.length,
-                    })}
-                  </summary>
-                  <ScrollArea
-                    maxHeight={180}
-                    className="trash-page__warnings-scroll"
-                  >
-                    <ul>
-                      {scanWarnings.map((warning, index) => (
-                        <li key={`${warning.path}-${index}`}>
-                          <span>{warning.path}</span>
-                          <span>{warning.error}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </ScrollArea>
-                </details>
-              )}
-
-              {largeFiles.length > 0 && (
-                <div className="trash-page__actions">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="text"
-                      onClick={toggleAllLargeFiles}
-                    >
-                      {largeSelection.length === largeFiles.length
-                        ? t("Deselect all")
-                        : t("Select all")}
-                    </Button>
-                    <span className="md-body-small opacity-70">
-                      {t("{count} files found", { count: largeFiles.length })}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="danger"
-                      icon="delete"
-                      shape="icon"
-                      disabled={!largeSelection.length || Boolean(busyMessage)}
-                      onClick={() => setConfirmation("move")}
-                    >
-                      {t("Move selected to Trash")} ({largeSelection.length})
-                    </Button>
-                    <Button
-                      icon={scanState === "scanning" ? "sync" : "refresh"}
-                      variant="outlined"
-                      shape="icon"
-                      disabled={
-                        scanState === "scanning" || Boolean(busyMessage)
-                      }
-                      onClick={() => void runLargeFileScan()}
-                    >
-                      {scanState === "scanning"
-                        ? t("Scanning...")
-                        : scanState === "complete" || scanState === "cancelled"
-                          ? t("Scan again")
-                          : t("Scan folders")}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {largeFiles.length > 0 ? (
-                <div className="trash-page__list" role="list">
-                  {largeFiles.map((file, index) => {
-                    const selected = largeSelection.includes(file.path);
-                    return (
-                      <motion.article
-                        key={file.path}
-                        role="listitem"
-                        className={`md-file-item trash-file-row flex w-full min-h-11 items-center gap-3 px-4 py-2${selected ? " is-selected" : ""}`}
-                        style={{
-                          borderRadius: getItemBorderRadius(
-                            "list",
-                            index,
-                            largeFiles.length,
-                            1,
-                          ),
-                        }}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          duration: 0.16,
-                          delay: Math.min(index * 0.025, 0.2),
-                        }}
-                        onClick={() =>
-                          toggleSelection(
-                            largeSelection,
-                            setLargeSelection,
-                            file.path,
-                          )
-                        }
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          aria-label={t("Select {name}", { name: file.name })}
-                          onClick={(event) => event.stopPropagation()}
-                          onChange={() =>
-                            toggleSelection(
-                              largeSelection,
-                              setLargeSelection,
-                              file.path,
-                            )
-                          }
-                        />
-                        <span
-                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                          style={{
-                            backgroundColor:
-                              "var(--md-sys-color-surface-container)",
-                          }}
-                        >
-                          <Icon
-                            name={FILE_ICONS[file.type] ?? "draft"}
-                            size={20}
-                            style={{
-                              color: "var(--md-sys-color-primary)",
-                            }}
-                          />
-                        </span>
-                        <Tooltip
-                          className="min-w-0 flex-1"
-                          placement="top"
-                          content={file.name}
-                          supportingText={
-                            <span className="flex flex-col gap-1">
-                              <span className="break-all">{file.path}</span>
-                              <span>
-                                {formatBytes(file.size)} ·{" "}
-                                {fileTypeLabel(file, t)}
-                              </span>
-                            </span>
-                          }
-                        >
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                            {file.name}
-                          </span>
-                        </Tooltip>
-                      </motion.article>
-                    );
-                  })}
-                </div>
-              ) : scanState === "complete" ? (
-                <div className="trash-page__empty">
-                  <Icon name="check_circle" size={36} />
-                  <strong>{t("No large files found")}</strong>
-                  <span>
-                    {t(
-                      "No files of 500 MB or larger were found in the scanned folders.",
-                    )}
-                  </span>
-                </div>
-              ) : scanState === "failed" ? (
-                <div className="trash-page__empty">
-                  <Icon name="error" size={36} />
-                  <strong>{t("The scan could not be completed")}</strong>
-                </div>
-              ) : scanState === "cancelled" ? (
-                <div className="trash-page__empty">
-                  <Icon name="pause_circle" size={36} />
-                  <strong>{t("Scan cancelled")}</strong>
-                  <span>
-                    {t("Results found before cancellation are still shown.")}
-                  </span>
-                </div>
-              ) : null}
-            </motion.section>
+              t={t}
+              scanState={scanState}
+              scanWarnings={scanWarnings}
+              scannedDirectories={scannedDirectories}
+              largeFiles={largeFiles}
+              largeSelection={largeSelection}
+              busy={Boolean(busyMessage)}
+              onToggleAll={toggleAllLargeFiles}
+              onToggle={(id) =>
+                toggleSelection(largeSelection, setLargeSelection, id)
+              }
+              onRequestMove={() => setConfirmation("move")}
+              onScan={() => void runLargeFileScan()}
+            />
           ) : (
-            <motion.section
+            <TrashItemsPanel
               key="trash-items"
-              className="trash-page__panel flex min-h-0 flex-col gap-4"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.18 }}
-            >
-              <div className="trash-page__actions">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="text"
-                    size="xs"
-                    disabled={
-                      !trashItems.length || trashLoading || !!trashError
-                    }
-                    onClick={toggleAllTrashItems}
-                  >
-                    {trashSelection.length === trashItems.length
-                      ? t("Deselect all")
-                      : t("Select all")}
-                  </Button>
-                  <span className="md-body-small opacity-70">
-                    {t("{count} items in Trash", { count: trashItems.length })}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    icon="refresh"
-                    shape="icon"
-                    variant="text"
-                    aria-label={t("Refresh Trash")}
-                    disabled={
-                      trashLoading || !!trashError || Boolean(busyMessage)
-                    }
-                    onClick={() => void refreshTrash()}
-                  />
-                  <Button
-                    icon="restore"
-                    variant="tonal"
-                    disabled={
-                      !trashSelection.length ||
-                      !!trashError ||
-                      Boolean(busyMessage)
-                    }
-                    onClick={() => void restoreSelected()}
-                  >
-                    {t("Restore selected")}
-                  </Button>
-                  <Button
-                    icon="delete_forever"
-                    variant="outlined"
-                    disabled={
-                      !trashSelection.length ||
-                      !!trashError ||
-                      Boolean(busyMessage)
-                    }
-                    onClick={() => setConfirmation("permanent")}
-                  >
-                    {t("Delete permanently")}
-                  </Button>
-                  <Button
-                    icon="delete_sweep"
-                    variant="filled"
-                    disabled={
-                      !trashItems.length || !!trashError || Boolean(busyMessage)
-                    }
-                    onClick={() => setConfirmation("empty")}
-                  >
-                    {t("Empty Trash")}
-                  </Button>
-                </div>
-              </div>
-
-              {trashLoading && <LinearProgress variant="wavy" />}
-              {trashError ? (
-                <div className="trash-page__empty">
-                  <Icon name="error" size={36} />
-                  <strong>{trashError}</strong>
-                  <Button variant="tonal" onClick={() => void refreshTrash()}>
-                    {t("Try again")}
-                  </Button>
-                </div>
-              ) : trashItems.length > 0 ? (
-                <div className="trash-page__list" role="list">
-                  {trashItems.map((item, index) => {
-                    const selected = trashSelection.includes(item.id);
-                    const deletedDate =
-                      item.time_deleted > 0
-                        ? new Date(item.time_deleted * 1000).toLocaleString(
-                            locale,
-                          )
-                        : t("Date unavailable");
-                    const sizeText =
-                      item.size_bytes !== null
-                        ? formatBytes(item.size_bytes)
-                        : t("{count} items", {
-                            count: item.entry_count ?? 0,
-                          });
-                    return (
-                      <motion.article
-                        key={item.id}
-                        role="listitem"
-                        className={`md-file-item trash-file-row flex w-full min-h-11 items-center gap-3 px-4 py-2${selected ? " is-selected" : ""}`}
-                        style={{
-                          borderRadius: getItemBorderRadius(
-                            "list",
-                            index,
-                            trashItems.length,
-                            1,
-                          ),
-                        }}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          duration: 0.16,
-                          delay: Math.min(index * 0.025, 0.2),
-                        }}
-                        onClick={() =>
-                          toggleSelection(
-                            trashSelection,
-                            setTrashSelection,
-                            item.id,
-                          )
-                        }
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          aria-label={t("Select {name}", { name: item.name })}
-                          onClick={(event) => event.stopPropagation()}
-                          onChange={() =>
-                            toggleSelection(
-                              trashSelection,
-                              setTrashSelection,
-                              item.id,
-                            )
-                          }
-                        />
-                        <span
-                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                          style={{
-                            backgroundColor:
-                              "var(--md-sys-color-surface-container)",
-                          }}
-                        >
-                          <Icon
-                            name="delete"
-                            size={20}
-                            style={{
-                              color: "var(--md-sys-color-primary)",
-                            }}
-                          />
-                        </span>
-                        <Tooltip
-                          className="min-w-0 flex-1"
-                          placement="top"
-                          content={item.name}
-                          supportingText={
-                            <span className="flex flex-col gap-1">
-                              <span className="break-all">
-                                {t("Original location")}: {item.original_path}
-                              </span>
-                              <span>
-                                {sizeText} · {deletedDate}
-                              </span>
-                            </span>
-                          }
-                        >
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                            {item.name}
-                          </span>
-                        </Tooltip>
-                      </motion.article>
-                    );
-                  })}
-                </div>
-              ) : !trashLoading ? (
-                <div className="trash-page__empty">
-                  <Icon name="delete_outline" size={36} />
-                  <strong>{t("Trash is empty")}</strong>
-                  <span>{t("Items you move to Trash will appear here.")}</span>
-                </div>
-              ) : null}
-            </motion.section>
+              t={t}
+              locale={locale}
+              trashItems={trashItems}
+              trashSelection={trashSelection}
+              trashLoading={trashLoading}
+              trashError={trashError}
+              busy={Boolean(busyMessage)}
+              onToggleAll={toggleAllTrashItems}
+              onToggle={(id) =>
+                toggleSelection(trashSelection, setTrashSelection, id)
+              }
+              onRefresh={() => void refreshTrash()}
+              onRestore={() => void restoreSelected()}
+              onRequestPermanentDelete={() => setConfirmation("permanent")}
+              onRequestEmpty={() => setConfirmation("empty")}
+            />
           )}
         </AnimatePresence>
       </ScrollArea>

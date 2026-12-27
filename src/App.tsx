@@ -2,26 +2,17 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Button,
   ContextMenu,
-  Dialog,
   DialogOriginRect,
-  LinearProgress,
   LoadingIndicator,
   ProgressSnackbar,
   Snackbar,
-  TextField,
 } from "./components/expressive";
 import Showcase from "./Showcase";
 import "./App.css";
 import Sidebar from "./components/block/Sidebar";
 import Items from "./components/block/Items";
 import Search from "./components/block/Search";
-import {
-  ClipboardState,
-  FileItem,
-  formatBytes,
-  fsApi,
-  ItemProperties,
-} from "./api/fs";
+import { ClipboardState, FileItem, fsApi } from "./api/fs";
 import { NavigationProvider, useNavigation } from "./api/navigation";
 import { BookmarkProvider, useBookmarks } from "./api/bookmarks";
 import {
@@ -44,6 +35,8 @@ import Settings from "./components/block/Settings";
 import { PreferencesProvider, usePreferences } from "./api/preferences";
 import Bookmark from "./components/block/Bookmark";
 import Trash from "./components/block/Trash";
+import AppDialogs from "./components/block/AppDialogs";
+import type { PropertiesDialogItem } from "./components/block/AppDialogs";
 
 const joinPath = (parent: string, name: string) => {
   if (!parent) return name;
@@ -88,14 +81,7 @@ function AppContent() {
   const [renameValue, setRenameValue] = useState("");
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [propertiesItems, setPropertiesItems] = useState<
-    (
-      | {
-        target: ContextMenuTarget;
-        properties: ItemProperties;
-        thumbnail: string | null;
-      }
-      | { target: ContextMenuTarget; error: string }
-    )[]
+    PropertiesDialogItem[]
   >([]);
   const [propertiesLoading, setPropertiesLoading] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -594,6 +580,19 @@ function AppContent() {
       .finally(() => setCreatingFolder(false));
   };
 
+  const renameSelectedItem = () => {
+    if (contextTargets.length !== 1) return;
+    renameContextTarget(contextTargets[0], renameValue, t)
+      .then(() => {
+        setRenameOpen(false);
+        refresh();
+        showSnackbar(t("Item renamed successfully"), "edit");
+      })
+      .catch((error) =>
+        showSnackbar(t("Failed to rename: {error}", { error }), "error"),
+      );
+  };
+
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (
@@ -883,164 +882,32 @@ function AppContent() {
             setProgressSnack((previous) => ({ ...previous, open: false }))
           }
         />
-        <Dialog
-          open={renameOpen}
-          onClose={() => setRenameOpen(false)}
-          originRect={actionDialogOrigin}
-          title={t("Rename {name}", { name: contextTargets[0]?.name ?? "" })}
-          actions={
-            <>
-              <Button
-                onClick={() => {
-                  if (contextTargets.length !== 1) return;
-                  renameContextTarget(contextTargets[0], renameValue, t)
-                    .then(() => {
-                      setRenameOpen(false);
-                      refresh();
-                      showSnackbar(t("Item renamed successfully"), "edit");
-                    })
-                    .catch((error) =>
-                      showSnackbar(t("Failed to rename: {error}", { error }), "error"),
-                    );
-                }}
-              >
-                {t("Rename")}
-              </Button>
-              <Button variant="text" onClick={() => setRenameOpen(false)}>
-                {t("Cancel")}
-              </Button>
-            </>
-          }
-        >
-          <TextField
-            label=""
-            leadingIcon="edit"
-            value={renameValue}
-            onChange={(event) => setRenameValue(event.target.value)}
-          />
-        </Dialog>
-        <Dialog
-          open={newFolderOpen}
-          onClose={() => setNewFolderOpen(false)}
-          icon="create_new_folder"
-          title={t("New Folder")}
-          actions={
-            <>
-              <Button
-                onClick={createNewFolder}
-                disabled={creatingFolder || !newFolderName.trim()}
-              >
-                {t("Create")}
-              </Button>
-              <Button
-                variant="text"
-                onClick={() => setNewFolderOpen(false)}
-              >
-                {t("Cancel")}
-              </Button>
-            </>
-          }
-        >
-          <TextField
-            label={t("Folder name")}
-            leadingIcon="create_new_folder"
-            autoFocus
-            value={newFolderName}
-            onChange={(event) => setNewFolderName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && newFolderName.trim()) {
-                createNewFolder();
-              }
-            }}
-          />
-        </Dialog>
-        <Dialog
-          open={propertiesOpen}
-          onClose={() => setPropertiesOpen(false)}
-          originRect={actionDialogOrigin}
-          title={
+        <AppDialogs
+          t={t}
+          actionDialogOrigin={actionDialogOrigin}
+          renameOpen={renameOpen}
+          renameTargetName={contextTargets[0]?.name ?? ""}
+          renameValue={renameValue}
+          onCloseRename={() => setRenameOpen(false)}
+          onRenameValueChange={setRenameValue}
+          onRename={renameSelectedItem}
+          newFolderOpen={newFolderOpen}
+          newFolderName={newFolderName}
+          creatingFolder={creatingFolder}
+          onCloseNewFolder={() => setNewFolderOpen(false)}
+          onNewFolderNameChange={setNewFolderName}
+          onCreateFolder={createNewFolder}
+          propertiesOpen={propertiesOpen}
+          propertiesTitle={
             contextTargets.length > 1
               ? t("Properties ({count} items)", { count: contextTargets.length })
               : t("{name} Properties", { name: contextTargets[0]?.name ?? "" })
           }
-          maxWidth={720}
-          actions={<Button onClick={() => setPropertiesOpen(false)}>{t("OK")}</Button>}
-        >
-          {propertiesLoading ? (
-            <LinearProgress />
-          ) : (
-            <div className="flex flex-col gap-6 max-h-[60dvh] overflow-y-auto">
-              {propertiesItems.map((item) => (
-                <section key={item.target.path}>
-                  {"error" in item ? (
-                    <p className="text-sm text-error">
-                      {item.target.name}: {item.error}
-                    </p>
-                  ) : (
-                    <>
-                      {item.thumbnail && (
-                        <img
-                          src={item.thumbnail}
-                          alt={item.properties.name}
-                          className="w-full h-40 object-contain rounded-md mb-4"
-                        />
-                      )}
-                      <table className="w-full text-sm">
-                        <tbody>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">{t("Name")}</td>
-                            <td className="break-all">{item.properties.name}</td>
-                          </tr>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">{t("Path")}</td>
-                            <td className="break-all">{item.properties.path}</td>
-                          </tr>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">{t("Type")}</td>
-                            <td>
-                              {t(
-                                item.properties.type === "folder"
-                                  ? "Folder"
-                                  : `${item.properties.type[0]?.toUpperCase() ?? ""}${item.properties.type.slice(1)}`,
-                              )}
-                              {item.properties.extension
-                                ? ` (.${item.properties.extension})`
-                                : ""}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">{t("Size")}</td>
-                            <td>
-                              {item.properties.is_dir
-                                ? t("{count} items", { count: item.properties.item_count ?? 0 })
-                                : formatBytes(item.properties.size)}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">{t("Created")}</td>
-                            <td>{formatTimestamp(item.properties.created)}</td>
-                          </tr>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">
-                              {t("Last Modified")}
-                            </td>
-                            <td>{formatTimestamp(item.properties.modified)}</td>
-                          </tr>
-                          <tr>
-                            <td className="font-semibold pr-4 py-1">
-                              {t("Permissions")}
-                            </td>
-                            <td>{item.properties.permissions || "-"}</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </>
-                  )}
-                </section>
-              ))}
-            </div>
-          )}
-        </Dialog>
+          propertiesLoading={propertiesLoading}
+          propertiesItems={propertiesItems}
+          formatTimestamp={formatTimestamp}
+          onCloseProperties={() => setPropertiesOpen(false)}
+        />
         <Snackbar
           open={snackbar.open}
           message={snackbar.message}
