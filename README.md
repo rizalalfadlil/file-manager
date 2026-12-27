@@ -26,6 +26,18 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 
 * **Built-in Component Showcase:** Includes a dedicated showcase view to preview and test the custom `expressive` UI components.
 
+## 🗺️ Roadmap
+
+### Known Issues
+
+* **Open With:** The Open With action does not work correctly yet.
+
+### Planned Features
+
+* Browse and extract archive files.
+
+* Register Mochi Hako as a default application for supported file types.
+
 ## 🛠️ Tech Stack
 
 * **Frontend:** React, TypeScript, Vite, Vanilla CSS (Material 3 Expressive Design Tokens)
@@ -97,6 +109,8 @@ To build the production binary/bundle:
 npm run tauri build
 
 ```
+
+
 
 ## 🗺️ Companion App
 
