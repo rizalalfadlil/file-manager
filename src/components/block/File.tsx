@@ -1,6 +1,21 @@
 import React from "react";
-import { Icon } from "../expressive";
+import { ExpressiveShape, ExpressiveShapeName, Icon } from "../expressive";
 import { FileItem } from "../../api/fs";
+
+const iconShapeMap: Record<string, ExpressiveShapeName> = {
+  folder: "squircle",
+  document: "cookie-4",
+  spreadsheet: "square",
+  presentation: "burst",
+  image: "cookie-9",
+  video: "pentagon",
+  audio: "clover-4",
+  archive: "gem",
+  text: "arch",
+  code: "diamond",
+  executable: "triangle",
+  other: "ghost",
+};
 
 type FileProps = {
   file: FileItem;
@@ -91,6 +106,13 @@ function FileComponent({
           : undefined;
 
   const borderRadius = getItemBorderRadius(display, index, totalCount, columns);
+  const iconColorValue = iconColor || "var(--md-sys-color-primary)";
+  const iconShapeFill = `color-mix(in srgb, ${iconColorValue} 80%, var(--md-sys-color-${isSelected ? "secondary-container" : "surface-container"}))`;
+  const iconForeground = isSelected
+    ? "var(--md-sys-color-secondary-container)"
+    : "var(--md-sys-color-surface)";
+  const iconShape = iconShapeMap[file.type] ?? "circle";
+  const iconName = iconMap[file.type] || "insert_drive_file";
 
   const dropHighlightClass = isDropTarget
     ? "ring-2 ring-[var(--md-sys-color-primary)] !bg-[color-mix(in_srgb,var(--md-sys-color-primary)_14%,transparent)]"
@@ -134,22 +156,20 @@ function FileComponent({
         {...commonProps}
       >
         <span
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-          style={{
-            backgroundColor: isSelected
-              ? "color-mix(in srgb, var(--md-sys-color-on-secondary-container) 10%, transparent)"
-              : "var(--md-sys-color-surface-container)",
-          }}
+          className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center"
+          aria-hidden="true"
         >
+          <ExpressiveShape
+            shape={iconShape}
+            size={32}
+            fill={iconShapeFill}
+            style={{ position: "absolute", inset: 0 }}
+          />
           <Icon
-            name={iconMap[file.type] || "insert_drive_file"}
+            name={iconName}
             size={20}
             filled={isSelected || file.is_dir}
-            style={{
-              color: isSelected
-                ? "var(--md-sys-color-on-secondary-container)"
-                : iconColor || "var(--md-sys-color-primary)",
-            }}
+            style={{ color: iconForeground, position: "relative" }}
           />
         </span>
 
@@ -194,11 +214,15 @@ function FileComponent({
     >
       <div
         className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl"
-        style={{
-          backgroundColor: isSelected
-            ? "color-mix(in srgb, var(--md-sys-color-on-secondary-container) 8%, transparent)"
-            : "var(--md-sys-color-surface-container)",
-        }}
+        style={
+          thumbnail
+            ? {
+                backgroundColor: isSelected
+                  ? "color-mix(in srgb, var(--md-sys-color-on-secondary-container) 8%, transparent)"
+                  : "var(--md-sys-color-surface-container)",
+              }
+            : undefined
+        }
       >
         {thumbnail ? (
           <img
@@ -210,16 +234,27 @@ function FileComponent({
             className="h-full w-full object-cover"
           />
         ) : (
-          <Icon
-            name={iconMap[file.type] || "insert_drive_file"}
-            filled={isSelected || file.is_dir}
-            style={{
-              color: isSelected
-                ? "var(--md-sys-color-on-secondary-container)"
-                : iconColor || "var(--md-sys-color-primary)",
-            }}
-            size={48}
-          />
+          <span className="relative flex h-full w-full items-center justify-center" aria-hidden="true">
+            <ExpressiveShape
+              shape={iconShape}
+              size={88}
+              fill={iconShapeFill}
+              style={{
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                width: "min(76%, 104px)",
+                height: "auto",
+                transform: "translate(-50%, -50%)",
+              }}
+            />
+            <Icon
+              name={iconName}
+              filled={!isSelected}
+              style={{ color: iconForeground, position: "relative" }}
+              size={48}
+            />
+          </span>
         )}
       </div>
 
