@@ -1,8 +1,30 @@
+<p align="center">
+  <img src="./icon.png" width="128" alt="Mochi Hako app icon" />
+</p>
+
 # Mochi Hako (もち箱)
+
+<p align="center">
+  <a href="https://github.com/rizalalfadlil/mochi-hako/releases/tag/v0.1.0">
+    <img src="https://img.shields.io/badge/Download-v0.1.0-6750A4?style=for-the-badge" alt="Download Mochi Hako v0.1.0" />
+  </a>
+</p>
 
 A modern, expressive desktop file manager built with **Tauri**, **React**, and **TypeScript**, designed around the **Material 3 Expressive** aesthetic.
 
 > *Hako* (箱) means "box" or "container" in Japanese. **Mochi Hako** is part of the **Mochi** suite—built to blend seamlessly with dynamic, rounded, and expressive Linux desktop environments.
+
+## 📸 Screenshots
+
+<p align="center">
+  <img src="./screenshots/home.png" width="48%" alt="Mochi Hako home view" />
+  <img src="./screenshots/image.png" width="48%" alt="Image preview" />
+  <img src="./screenshots/theme.png" width="48%" alt="Theming options" />
+  <img src="./screenshots/linux.png" width="48%" alt="Mochi Hako on Linux" />
+  <img src="./screenshots/icons.png" width="48%" alt="App icons" />
+  <img src="./screenshots/screenshot-2026-12-27_14.35.36.png" width="48%" alt="Mochi Hako screenshot" />
+  <img src="./screenshots/screenshot-2026-12-27_14.36.15.png" width="48%" alt="Mochi Hako screenshot" />
+</p>
 
 ## ✨ Features
 
