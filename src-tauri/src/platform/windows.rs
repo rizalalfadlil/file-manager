@@ -3,9 +3,10 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_NORMAL;
-use windows::core::{HSTRING, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
@@ -87,43 +88,38 @@ pub fn start_external_drag(
         .map_err(|e| format!("Failed to start external drag: {e:?}"))
 }
 
-fn read_reg_dword(key: &str, value_name: &str) -> Option<u32> {
-    let output = Command::new("reg")
-        .args(["query", key, "/v", value_name])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    for line in stdout.lines() {
-        if line.contains(value_name) {
-            if let Some(hex_str) = line.split_whitespace().last() {
-                let cleaned = hex_str.trim().trim_start_matches("0x").trim_start_matches("0X");
-                if let Ok(val) = u32::from_str_radix(cleaned, 16) {
-                    return Some(val);
-                }
-            }
-        }
-    }
-    None
+fn read_reg_dword(key: PCWSTR, value_name: PCWSTR) -> Option<u32> {
+    let mut value = 0u32;
+    let mut size = std::mem::size_of_val(&value) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key,
+            value_name,
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut u32 as *mut std::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+    (status.0 == 0).then_some(value)
 }
 
 pub fn get_system_theme() -> crate::models::SystemThemeInfo {
     let mode = match read_reg_dword(
-        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-        "AppsUseLightTheme",
+        w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+        w!("AppsUseLightTheme"),
     ) {
         Some(0) => "dark".to_string(),
         _ => "light".to_string(),
     };
 
     // Windows DWM AccentColor is stored as 0xAABBGGRR
-    let accent_dword = read_reg_dword(r"HKCU\Software\Microsoft\Windows\DWM", "AccentColor")
+    let accent_dword = read_reg_dword(w!("Software\\Microsoft\\Windows\\DWM"), w!("AccentColor"))
         .or_else(|| {
             read_reg_dword(
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent",
-                "AccentColorMenu",
+                w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent"),
+                w!("AccentColorMenu"),
             )
         });
 
