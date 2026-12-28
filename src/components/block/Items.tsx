@@ -765,7 +765,7 @@ export default function Items({
         }}
       />
       <NavigationBreadcrumb />
-      <div className="items-toolbar-row grid sm:flex items-center justify-between">
+      <div className="items-toolbar-row grid xl:flex items-center justify-between">
         <h3 className="items-folder-title md-title-large">{folderName || t("Home")}</h3>
         <div className="items-view-controls flex gap-2 items-center">
           <SplitButton

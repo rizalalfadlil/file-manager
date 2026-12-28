@@ -80,28 +80,27 @@ export default function Drives({
                         </h3>
                       </div>
                     </div>
-                    <div className="mt-4 flex flex-col gap-1">
-                      {(() => {
-                        const pct =
-                          primaryDrive.total_space > 0
-                            ? Math.round(
-                                (primaryDrive.used_space /
-                                  primaryDrive.total_space) *
-                                  100,
-                              )
-                            : 0;
-                        return (
-                          <>
-                            <LinearProgress value={pct} />
-                            <p className="text-xs">
-                              {formatBytes(primaryDrive.used_space)} /{" "}
-                              {formatBytes(primaryDrive.total_space)}{" "}
-                              {t("Used")} ({pct}%)
-                            </p>
-                          </>
-                        );
-                      })()}
-                    </div>
+                    {primaryDrive.total_space > 0 && (
+                      <div className="mt-4 flex flex-col gap-1">
+                        {(() => {
+                          const pct = Math.round(
+                            (primaryDrive.used_space /
+                              primaryDrive.total_space) *
+                              100,
+                          );
+                          return (
+                            <>
+                              <LinearProgress value={pct} />
+                              <p className="text-xs">
+                                {formatBytes(primaryDrive.used_space)} /{" "}
+                                {formatBytes(primaryDrive.total_space)}{" "}
+                                {t("Used")} ({pct}%)
+                              </p>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
                   </CardBody>
                 </Card>
               </motion.div>
@@ -129,7 +128,11 @@ export default function Drives({
                     variant="outlined"
                     className="w-full"
                     onClick={() => onNavigate(drive.mount_point)}
-                    trailingProp={<CircularProgress size={24} value={pct} />}
+                    trailingProp={
+                      drive.total_space > 0 ? (
+                        <CircularProgress size={24} value={pct} />
+                      ) : undefined
+                    }
                   >
                     {label}
                   </Button>
@@ -153,7 +156,11 @@ export default function Drives({
                   variant="tonal"
                   className="w-full"
                   onClick={() => setOpenDialog(true )}
-                  trailingProp={<CircularProgress size={24} value={pct} />}
+                  trailingProp={
+                    primaryDrive.total_space > 0 ? (
+                      <CircularProgress size={24} value={pct} />
+                    ) : undefined
+                  }
                 >
                   {primaryDrive.name}
                 </Button>
@@ -197,13 +204,15 @@ export default function Drives({
                     <CardBody className="flex flex-col gap-2">
                       <Icon name={driveIcon(drive)} size={32} className="m-2" />
                       <p>{label}</p>
-                      <div className="flex flex-col gap-2">
-                        <LinearProgress value={pct} />
-                        <p className="text-xs">
-                          {formatBytes(drive.used_space)} /{" "}
-                          {formatBytes(drive.total_space)} {t("Used")} ({pct}%)
-                        </p>
-                      </div>
+                      {drive.total_space > 0 && (
+                        <div className="flex flex-col gap-2">
+                          <LinearProgress value={pct} />
+                          <p className="text-xs">
+                            {formatBytes(drive.used_space)} /{" "}
+                            {formatBytes(drive.total_space)} {t("Used")} ({pct}%)
+                          </p>
+                        </div>
+                      )}
                     </CardBody>
                   </Card>
                 </motion.div>

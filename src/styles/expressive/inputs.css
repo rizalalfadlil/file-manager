@@ -1,0 +1,368 @@
+﻿/* ==========================================================================
+   Switch (M3 Expressive)
+   ========================================================================== */
+.md-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: 2px solid var(--md-sys-color-outline);
+  background-color: var(--md-sys-color-surface-container-highest);
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background-color var(--md-sys-motion-duration-short) ease,
+    border-color var(--md-sys-motion-duration-short) ease;
+}
+
+.md-switch.is-checked {
+  background-color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+}
+
+.md-switch__thumb {
+  position: absolute;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-default-spatial),
+    width var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    height var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    background-color var(--md-sys-motion-duration-short) ease;
+}
+
+.md-switch:active .md-switch__thumb {
+  width: 26px;
+  height: 26px;
+}
+
+.md-switch.is-checked .md-switch__thumb {
+  width: 24px;
+  height: 24px;
+  transform: translateX(22px);
+  background-color: var(--md-sys-color-on-primary);
+  color: var(--md-sys-color-primary);
+}
+
+/* ==========================================================================
+   Slider (M3 Expressive Thick Track)
+   ========================================================================== */
+.md-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.md-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-highest);
+  outline: none;
+  cursor: pointer;
+}
+
+.md-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 36px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-primary);
+  border: 2px solid var(--md-sys-color-surface);
+  box-shadow: var(--md-sys-elevation-2);
+  cursor: grab;
+  transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-slider::-webkit-slider-thumb:hover {
+  transform: scaleY(1.12) scaleX(1.2);
+}
+
+/* ==========================================================================
+   TextField (Filled & Outlined Expressive)
+   ========================================================================== */
+.md-textfield {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.md-textfield__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 56px;
+  transition:
+    border-color var(--md-sys-motion-duration-short) ease,
+    background-color var(--md-sys-motion-duration-short) ease,
+    box-shadow var(--md-sys-motion-duration-short) ease;
+}
+
+.md-textfield--filled .md-textfield__box {
+  background-color: var(--md-sys-color-surface-container-highest);
+  border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) 4px 4px;
+  border-bottom: 2px solid var(--md-sys-color-outline);
+}
+
+.md-textfield--filled .md-textfield__box:focus-within {
+  border-bottom-color: var(--md-sys-color-primary);
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.md-textfield--outlined .md-textfield__box {
+  background-color: transparent;
+  border-radius: var(--md-sys-shape-corner-large);
+  border: 1.5px solid var(--md-sys-color-outline);
+}
+
+.md-textfield--outlined .md-textfield__box:focus-within {
+  border-color: var(--md-sys-color-primary);
+  border-width: 2px;
+}
+
+.md-textfield__input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-font-plain);
+  font-size: 1rem;
+}
+
+.md-textfield__input::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.75;
+}
+
+/* ==========================================================================
+   Select (M3 Expressive Filled & Outlined)
+   ========================================================================== */
+.md-select {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.md-select__label {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.md-select__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.md-select__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 56px;
+  padding: 0 16px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-font-plain);
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--md-sys-motion-duration-short) ease,
+    border-width var(--md-sys-motion-duration-short) ease,
+    background-color var(--md-sys-motion-duration-short) ease,
+    border-radius var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-select--outlined .md-select__box {
+  border-radius: var(--md-sys-shape-corner-large);
+  border: 1.5px solid var(--md-sys-color-outline);
+}
+
+.md-select--filled .md-select__box {
+  background-color: var(--md-sys-color-surface-container-highest);
+  border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) 4px 4px;
+  border-bottom: 2px solid var(--md-sys-color-outline);
+}
+
+.md-select--outlined .md-select__box:focus-visible,
+.md-select--outlined.is-open .md-select__box {
+  border-color: var(--md-sys-color-primary);
+  border-width: 2px;
+}
+
+.md-select--filled .md-select__box:focus-visible,
+.md-select--filled.is-open .md-select__box {
+  background-color: var(--md-sys-color-surface-container-high);
+  border-bottom-color: var(--md-sys-color-primary);
+}
+
+.md-select__box:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.md-select__box:active:not(:disabled) {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.md-select__box:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.md-select__leading-shape {
+  flex: none;
+}
+
+.md-select__leading-icon {
+  flex: none;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.md-select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-on-surface);
+}
+
+.md-select__value.is-placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.75;
+}
+
+.md-select__arrow {
+  flex: none;
+  color: var(--md-sys-color-on-surface-variant);
+  transition:
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    color var(--md-sys-motion-duration-short) ease;
+}
+
+.md-select__arrow.is-open {
+  color: var(--md-sys-color-primary);
+  transform: rotate(180deg);
+}
+
+.md-select__supporting {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.md-select__menu {
+  position: fixed;
+  z-index: 130;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  background-color: var(--md-sys-color-surface-container-high);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: var(--md-sys-elevation-3);
+}
+
+.md-select__menu .md-scroll-area {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.md-select__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 7px 12px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-font-plain);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--md-sys-motion-duration-short) ease,
+    color var(--md-sys-motion-duration-short) ease;
+}
+
+.md-select__option.is-active {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.md-select__option.is-selected .md-select__option-label {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.md-select__option.is-selected.is-active .md-select__option-label {
+  color: var(--md-sys-color-primary);
+}
+
+.md-select__option.is-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.md-select__option-shape {
+  flex: none;
+}
+
+.md-select__option-icon-spacer {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.md-select__option-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.md-select__option-label,
+.md-select__option-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-select__option-description {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.md-select__option-check {
+  flex: none;
+  color: var(--md-sys-color-primary);
+}
+

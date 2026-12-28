@@ -1,0 +1,336 @@
+/* ==========================================================================
+   Buttons (M3 Expressive: Shape Morph + Spring Bounce)
+   ========================================================================== */
+.md-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  cursor: pointer;
+  font-family: var(--md-sys-typescale-font-brand);
+  font-weight: 600;
+  text-decoration: none;
+  user-select: none;
+  overflow: hidden;
+  outline: none;
+  transition:
+    border-radius var(--md-sys-motion-duration-short) ease,
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    box-shadow var(--md-sys-motion-duration-short) ease,
+    background-color var(--md-sys-motion-duration-short) ease,
+    color var(--md-sys-motion-duration-short) ease;
+}
+.md-btn--start {
+  justify-content: start;
+}
+.md-btn--center {
+  justify-content: center;
+}
+.md-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-sys-motion-duration-short) ease;
+}
+
+.md-btn:hover:not(:disabled)::after {
+  opacity: var(--md-sys-state-hover-opacity);
+}
+
+.md-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.md-btn:active:not(:disabled)::after {
+  opacity: var(--md-sys-state-pressed-opacity);
+}
+
+.md-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Expressive Button Shapes & Press Morphing */
+.md-btn--round {
+  border-radius: calc(var(--md-btn-height, 40px) / 2);
+}
+.md-btn--round:active:not(:disabled) {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.md-btn--icon {
+  padding: 0;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+.md-btn--icon:active:not(:disabled) {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.md-btn--square {
+  border-radius: var(--md-sys-shape-corner-large);
+}
+.md-btn--square:active:not(:disabled) {
+  border-radius: var(--md-sys-shape-corner-small);
+}
+
+/* Expressive Button Sizes */
+.md-btn--xs {
+  --md-btn-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 0.75rem;
+  gap: 6px;
+}
+.md-btn--sm {
+  --md-btn-height: 40px;
+  height: 40px;
+  padding: 0 20px;
+  font-size: 0.875rem;
+}
+.md-btn--md {
+  --md-btn-height: 48px;
+  height: 48px;
+  padding: 0 24px;
+  font-size: 0.9375rem;
+}
+.md-btn--lg {
+  --md-btn-height: 56px;
+  height: 56px;
+  padding: 0 32px;
+  font-size: 1rem;
+  gap: 10px;
+}
+.md-btn--xl {
+  --md-btn-height: 68px;
+  height: 68px;
+  padding: 0 40px;
+  font-size: 1.125rem;
+  gap: 12px;
+}
+
+/* Expressive Button Variants */
+.md-btn--filled {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+.md-btn--filled:hover:not(:disabled) {
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.md-btn--danger {
+  background-color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}
+.md-btn--danger:hover:not(:disabled) {
+  box-shadow: var(--md-sys-elevation-1);
+}
+.md-btn--danger:focus-visible {
+  outline-color: var(--md-sys-color-error);
+}
+
+.md-btn--tonal {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.md-btn--elevated {
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-primary);
+  box-shadow: var(--md-sys-elevation-1);
+}
+.md-btn--elevated:hover:not(:disabled) {
+  box-shadow: var(--md-sys-elevation-2);
+}
+
+.md-btn--outlined {
+  background-color: transparent;
+  color: var(--md-sys-color-primary);
+  border: 1.5px solid var(--md-sys-color-outline);
+}
+
+.md-btn--text {
+  background-color: transparent;
+  color: var(--md-sys-color-primary);
+  padding-inline: 14px;
+}
+
+.md-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Split Button (M3 Expressive Signature) */
+.md-split-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.md-split-btn .md-btn:first-child {
+  border-top-right-radius: var(--md-sys-shape-corner-extra-small);
+  border-bottom-right-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.md-split-btn .md-btn:last-child {
+  border-top-left-radius: var(--md-sys-shape-corner-extra-small);
+  border-bottom-left-radius: var(--md-sys-shape-corner-extra-small);
+  padding-inline: 12px;
+}
+
+.md-split-btn .md-btn:last-child:hover {
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+/* Connected Button Group */
+.md-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background-color: var(--md-sys-color-surface-container-highest);
+  padding: 4px;
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.md-btn-group__item {
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--md-sys-typescale-font-brand);
+  font-weight: 600;
+  font-size: 0.875rem;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: var(--md-sys-shape-corner-full);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    background-color var(--md-sys-motion-duration-short) ease,
+    color var(--md-sys-motion-duration-short) ease,
+    border-radius var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-btn-group__item:hover:not(.is-selected) {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.md-btn-group__item.is-selected {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.md-btn-group__item:active {
+  transform: scale(0.95);
+}
+
+/* FAB (Floating Action Button) */
+.md-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  cursor: pointer;
+  font-family: var(--md-sys-typescale-font-brand);
+  font-weight: 600;
+  box-shadow: var(--md-sys-elevation-3);
+  transition:
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-default-spatial),
+    border-radius var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    box-shadow var(--md-sys-motion-duration-short) ease;
+}
+
+.md-fab:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: var(--md-sys-elevation-4);
+}
+
+.md-fab:active {
+  transform: scale(0.94);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.md-fab--sm {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+.md-fab--md {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+.md-fab--lg {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--md-sys-shape-corner-extra-large);
+}
+.md-fab--extended {
+  height: 56px;
+  padding: 0 22px;
+  border-radius: var(--md-sys-shape-corner-large);
+  font-size: 0.9375rem;
+}
+
+.md-fab--primary {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+.md-fab--secondary {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.md-fab--tertiary {
+  background-color: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+.md-fab--vibrant {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+/* Expressive Shape Icon Button */
+.md-shape-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  transition:
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial),
+    opacity var(--md-sys-motion-duration-short) ease,
+    filter var(--md-sys-motion-duration-short) ease;
+}
+
+.md-shape-btn:hover:not(:disabled) {
+  transform: scale(1.08);
+  filter: brightness(0.96);
+}
+
+.md-shape-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.md-shape-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.md-shape-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}

@@ -1,0 +1,254 @@
+/* ==========================================================================
+   Expressive Floating Toolbar
+   ========================================================================== */
+.md-floating-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.md-floating-toolbar-group--vertical {
+  flex-direction: column;
+}
+
+.md-floating-toolbar-group.is-floating {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  translate: -50% 0;
+  z-index: 80;
+}
+
+.md-floating-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--md-sys-shape-corner-full);
+  box-shadow: var(--md-sys-elevation-3);
+}
+
+.md-floating-toolbar--vertical {
+  flex-direction: column;
+}
+
+.md-floating-toolbar--standard {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 65%, transparent);
+}
+
+.md-floating-toolbar--vibrant {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.md-floating-toolbar__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: transparent;
+  color: inherit;
+  font-family: var(--md-sys-typescale-font-brand);
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    background-color var(--md-sys-motion-duration-short) ease,
+    color var(--md-sys-motion-duration-short) ease,
+    transform var(--md-sys-motion-duration-short) var(--md-sys-motion-spring-fast-spatial);
+}
+
+.md-floating-toolbar__item.is-icon-only {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+
+.md-floating-toolbar__item:hover:not(:disabled) {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.md-floating-toolbar--standard .md-floating-toolbar__item.is-active {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.md-floating-toolbar--vibrant .md-floating-toolbar__item.is-active {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.md-floating-toolbar__item:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.md-floating-toolbar__item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+
+/* ==========================================================================
+   ScrollArea (Animated Pill Scrollbar + Boundary Overscroll Stretch)
+   ========================================================================== */
+.md-scroll-area {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.md-scroll-viewport {
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.md-scroll-viewport.is-horizontal {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+
+.md-scroll-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.md-scroll-content {
+  width: 100%;
+  will-change: transform;
+}
+
+.md-scroll-content.is-horizontal {
+  display: flex;
+  flex-direction: row;
+  width: max-content;
+  min-width: 100%;
+}
+
+.md-scroll-content.is-horizontal > * {
+  flex: 0 0 auto;
+}
+
+.md-scroll-track {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: 5px;
+  width: 10px;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.md-scroll-track[data-orientation="horizontal"] {
+  top: auto;
+  right: 8px;
+  bottom: 5px;
+  left: 8px;
+  width: auto;
+  height: 10px;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.md-scroll-track.is-visible {
+  opacity: 1;
+}
+
+.md-scroll-thumb {
+  pointer-events: auto;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent);
+  cursor: grab;
+  transition: background-color 160ms ease;
+}
+
+.md-scroll-thumb:hover,
+.md-scroll-area.is-dragging .md-scroll-thumb {
+  background-color: var(--md-sys-color-primary);
+}
+
+.md-scroll-area.is-dragging .md-scroll-thumb {
+  cursor: grabbing;
+}
+
+/* Material 3 Carousel (Keyline Width-Morphing) */
+.md-carousel {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  user-select: none;
+  touch-action: pan-y;
+  cursor: grab;
+  outline: none;
+}
+
+.md-carousel:active {
+  cursor: grabbing;
+}
+
+.md-carousel:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 4px;
+}
+
+.md-carousel__track {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  will-change: transform;
+}
+
+.md-carousel__item {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  background: var(--md-sys-color-surface-container-high);
+  cursor: pointer;
+}
+
+.md-carousel__visual {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.md-carousel__visual > img,
+.md-carousel__visual > video,
+.md-carousel__visual > div {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.md-carousel__label {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 40px 18px 16px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 62%));
+  color: white;
+  font-family: var(--md-sys-typescale-font-brand);
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}

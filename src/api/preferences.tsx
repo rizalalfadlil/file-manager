@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { fsApi } from "./fs";
-import { applyDynamicSystemTheme, clearDynamicTheme } from "./theme";
+import {
+  applyDynamicSystemTheme,
+  clearDynamicTheme,
+  PALETTE_SEEDS,
+  SchemeVariant,
+} from "./theme";
 
 export type Language = "id" | "en";
 export type ThemeMode = "light" | "dark" | "system";
@@ -24,13 +29,16 @@ type PreferencesContextValue = {
   setThemeMode: (theme: ThemeMode) => void;
   palette: PaletteId;
   setPalette: (palette: PaletteId) => void;
+  schemeVariant: SchemeVariant;
+  setSchemeVariant: (variant: SchemeVariant) => void;
   systemThemeMode: "light" | "dark";
+  systemAccentColor: string;
   t: Translate;
 };
 
 type Preferences = Pick<
   PreferencesContextValue,
-  "language" | "themeMode" | "palette"
+  "language" | "themeMode" | "palette" | "schemeVariant"
 >;
 
 const STORAGE_KEY = "file-manager-preferences";
@@ -38,6 +46,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   language: "id",
   themeMode: "system",
   palette: "system",
+  schemeVariant: "tonal-spot",
 };
 
 const messages: Record<Language, Record<string, string>> = {
@@ -48,6 +57,16 @@ const messages: Record<Language, Record<string, string>> = {
     "Large Files": "File Besar",
     "Theme: {palette} ({theme})": "Tema: {palette} ({theme})",
     "Color palette": "Palet warna",
+    "Mode": "Mode",
+    "Palette variant": "Varian palet",
+    "Tonal Spot": "Tonal Spot",
+    "Expressive": "Ekspresif",
+    "Fruit Salad": "Fruit Salad",
+    "Rainbow": "Pelangi",
+    "Vibrant": "Vibrant",
+    "Neutral": "Netral",
+    "Monochrome": "Monokrom",
+    "Fidelity": "Fidelitas",
     "Light": "Terang",
     "Dark": "Gelap",
     "System": "Sistem",
@@ -314,6 +333,16 @@ function readPreferences(): Preferences {
       "indigo",
       "rose",
     ];
+    const validVariants: SchemeVariant[] = [
+      "tonal-spot",
+      "expressive",
+      "fruit-salad",
+      "rainbow",
+      "vibrant",
+      "neutral",
+      "monochrome",
+      "fidelity",
+    ];
     return {
       language: value.language === "en" ? "en" : "id",
       themeMode:
@@ -326,6 +355,10 @@ function readPreferences(): Preferences {
         value.palette && validPalettes.includes(value.palette)
           ? value.palette
           : "system",
+      schemeVariant:
+        value.schemeVariant && validVariants.includes(value.schemeVariant)
+          ? value.schemeVariant
+          : "tonal-spot",
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -341,6 +374,7 @@ export function PreferencesProvider({
   const [systemThemeMode, setSystemThemeMode] = useState<"light" | "dark">(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   );
+  const [systemAccentColor, setSystemAccentColor] = useState("#0078d4");
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
@@ -381,18 +415,29 @@ export function PreferencesProvider({
       const isDark =
         preferences.themeMode === "dark" ||
         (preferences.themeMode === "system" && systemMode === "dark");
-      const signature = `${systemMode}|${systemAccent}|${isDark}|${preferences.palette}`;
+      const signature = `${systemMode}|${systemAccent}|${isDark}|${preferences.palette}|${preferences.schemeVariant}`;
       if (signature === lastApplied) return;
       lastApplied = signature;
 
       setSystemThemeMode(systemMode);
+      setSystemAccentColor(systemAccent);
       root.style.setProperty("--settings-swatch-system-accent", systemAccent);
 
       root.setAttribute("data-theme", isDark ? "dark" : "light");
       root.style.colorScheme = isDark ? "dark" : "light";
 
       if (preferences.palette === "system") {
-        applyDynamicSystemTheme(systemAccent, isDark);
+        applyDynamicSystemTheme(
+          systemAccent,
+          isDark,
+          preferences.schemeVariant,
+        );
+      } else if (preferences.schemeVariant !== "tonal-spot") {
+        applyDynamicSystemTheme(
+          PALETTE_SEEDS[preferences.palette] ?? "#6750a4",
+          isDark,
+          preferences.schemeVariant,
+        );
       } else {
         clearDynamicTheme();
       }
@@ -420,7 +465,7 @@ export function PreferencesProvider({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [preferences.palette, preferences.themeMode]);
+  }, [preferences.palette, preferences.themeMode, preferences.schemeVariant]);
 
   const value = useMemo<PreferencesContextValue>(() => {
     const t: Translate = (key, values) => {
@@ -434,15 +479,18 @@ export function PreferencesProvider({
     return {
       ...preferences,
       systemThemeMode,
+      systemAccentColor,
       setLanguage: (language) =>
         setPreferences((current) => ({ ...current, language })),
       setThemeMode: (themeMode) =>
         setPreferences((current) => ({ ...current, themeMode })),
       setPalette: (palette) =>
         setPreferences((current) => ({ ...current, palette })),
+      setSchemeVariant: (schemeVariant) =>
+        setPreferences((current) => ({ ...current, schemeVariant })),
       t,
     };
-  }, [preferences, systemThemeMode]);
+  }, [preferences, systemThemeMode, systemAccentColor]);
 
   return (
     <PreferencesContext.Provider value={value}>

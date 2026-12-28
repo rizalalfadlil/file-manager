@@ -153,9 +153,11 @@ const SHAPE_ICONS: Record<ExpressiveShapeName, string> = {
   "cookie-9": "verified",
   "cookie-12": "brightness_7",
   ghost: "sentiment_very_satisfied",
+  "ghost-ish": "sentiment_very_satisfied",
   "soft-burst": "bolt",
   flower: "local_florist",
   arch: "door_front",
+  fan: "pie_chart",
   slanted: "layers",
   gem: "diamond",
   bun: "cloud",
@@ -456,7 +458,7 @@ function Showcase({close} : {close?: () => void}) {
       <section className="showcase-section">
         <div className="showcase-section__header">
           <h2 className="md-headline-small" style={{ margin: 0 }}>
-            2. Bentuk SVG Material Expressive
+            2.  {EXPRESSIVE_SHAPES.length} Bentuk SVG Material Expressive
           </h2>
           <span
             className="md-body-medium"

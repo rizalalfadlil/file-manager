@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Component, Path, PathBuf};
@@ -5,6 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use image::ImageFormat;
+use mtp_rs::mtp::{ByteRange, MtpDevice, StorageId};
 use sysinfo::{Disk, DiskRefreshKind, Disks};
 use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
@@ -18,6 +20,7 @@ use crate::platform;
 const MAX_SCAN_DIRECTORIES_PER_BATCH: usize = 24;
 const DRIVE_WATCH_INTERVAL: Duration = Duration::from_secs(1);
 const DRIVES_CHANGED_EVENT: &str = "drives-changed";
+static MTP_DOWNLOAD_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn to_unix_ms(time: std::io::Result<SystemTime>) -> Option<u64> {
     time.ok()
@@ -173,6 +176,58 @@ fn drive_refresh_kind() -> DiskRefreshKind {
     DiskRefreshKind::nothing().with_storage()
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn is_linux_visible_mount(
+    mount: &Path,
+    file_system: &str,
+    is_removable: bool,
+    home: &Path,
+) -> bool {
+    const SYSTEM_FILESYSTEMS: &[&str] = &[
+        "autofs",
+        "bpf",
+        "cgroup",
+        "cgroup2",
+        "configfs",
+        "debugfs",
+        "devpts",
+        "devtmpfs",
+        "fusectl",
+        "hugetlbfs",
+        "mqueue",
+        "overlay",
+        "proc",
+        "pstore",
+        "ramfs",
+        "securityfs",
+        "squashfs",
+        "sysfs",
+        "tmpfs",
+        "tracefs",
+    ];
+    if SYSTEM_FILESYSTEMS.contains(&file_system) {
+        return false;
+    }
+
+    let mount_text = mount.to_string_lossy();
+    let is_under = |root: &str| {
+        mount_text == root
+            || mount_text
+                .strip_prefix(root)
+                .is_some_and(|suffix| suffix.starts_with('/'))
+    };
+
+    let home = home.to_string_lossy();
+    is_removable
+        || mount == Path::new("/")
+        || mount_text == home
+        || mount == Path::new("/home")
+        || is_under("/media")
+        || is_under("/mnt")
+        || is_under("/run/media")
+        || is_under("/run/user") && (mount_text.contains("/gvfs/") || mount_text.ends_with("/gvfs"))
+}
+
 fn disk_to_drive_info(disk: &Disk) -> DriveInfo {
     let total = disk.total_space();
     let available = disk.available_space();
@@ -196,9 +251,137 @@ fn disk_to_drive_info(disk: &Disk) -> DriveInfo {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn disk_is_visible(drive: &DriveInfo) -> bool {
+    is_linux_visible_mount(
+        Path::new(&drive.mount_point),
+        &drive.file_system,
+        drive.is_removable,
+        &std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default(),
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn disk_is_visible(_drive: &DriveInfo) -> bool {
+    true
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn is_gvfs_mtp_mount(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("mtp:")
+}
+
+#[cfg(target_os = "linux")]
+fn list_gvfs_mtp_drives() -> Vec<DriveInfo> {
+    let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let gvfs_dir = runtime_dir.join("gvfs");
+    if !gvfs_dir.is_dir() {
+        return Vec::new();
+    }
+    let entries = match fs::read_dir(&gvfs_dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            eprintln!(
+                "Failed to read GVFS mounts '{}': {error}",
+                gvfs_dir.display()
+            );
+            return Vec::new();
+        }
+    };
+
+    let mut drives = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                eprintln!("Failed to inspect a GVFS mount: {error}");
+                continue;
+            }
+        };
+        let mount = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_gvfs_mtp_mount(&name) && mount.is_dir() {
+            drives.push(DriveInfo {
+                name: "Phone (MTP)".to_string(),
+                mount_point: mount.to_string_lossy().into_owned(),
+                total_space: 0,
+                available_space: 0,
+                used_space: 0,
+                file_system: "MTP (GVFS)".to_string(),
+                is_removable: true,
+            });
+        }
+    }
+    if drives.len() > 1 {
+        for (index, drive) in drives.iter_mut().enumerate() {
+            drive.name = format!("Phone (MTP) {}", index + 1);
+        }
+    }
+    drives
+}
+
+#[cfg(not(target_os = "linux"))]
+fn list_gvfs_mtp_drives() -> Vec<DriveInfo> {
+    Vec::new()
+}
+
+fn list_mtp_drives() -> Vec<DriveInfo> {
+    let devices = match MtpDevice::list_devices() {
+        Ok(devices) => devices,
+        Err(error) => {
+            eprintln!("Failed to detect MTP devices: {error}");
+            return Vec::new();
+        }
+    };
+
+    devices
+        .into_iter()
+        .map(|device| {
+            let manufacturer = device.manufacturer.as_deref().unwrap_or_default();
+            let product = device.product.as_deref().unwrap_or("USB device");
+            let name = if manufacturer.is_empty() {
+                product.to_string()
+            } else {
+                format!("{manufacturer} {product}")
+            };
+            let mount = format!("mtp://{:x}/", device.location_id);
+            DriveInfo {
+                name,
+                mount_point: mount,
+                total_space: 0,
+                available_space: 0,
+                used_space: 0,
+                file_system: "MTP".to_string(),
+                is_removable: true,
+            }
+        })
+        .collect()
+}
+
 fn collect_drives(disks: &Disks) -> Vec<DriveInfo> {
-    let mut drives: Vec<DriveInfo> = disks.list().iter().map(disk_to_drive_info).collect();
+    let gvfs_drives = list_gvfs_mtp_drives();
+    let gvfs_mounts: HashSet<&str> = gvfs_drives
+        .iter()
+        .map(|drive| drive.mount_point.as_str())
+        .collect();
+    let mut drives: Vec<DriveInfo> = disks
+        .list()
+        .iter()
+        .map(disk_to_drive_info)
+        .filter(disk_is_visible)
+        .filter(|drive| !gvfs_mounts.contains(drive.mount_point.as_str()))
+        .collect();
+    let has_gvfs_mtp = !gvfs_drives.is_empty();
+    drives.extend(gvfs_drives);
+    if !has_gvfs_mtp {
+        drives.extend(list_mtp_drives());
+    }
     drives.sort_by(|a, b| a.mount_point.cmp(&b.mount_point));
+    drives.dedup_by(|left, right| left.mount_point == right.mount_point);
     drives
 }
 
@@ -226,9 +409,247 @@ pub fn start_drive_watcher(app: tauri::AppHandle) {
     });
 }
 
+struct MtpPath {
+    location_id: u64,
+    storage_id: Option<u64>,
+    folders: Vec<String>,
+}
+
+fn parse_mtp_path(path: &str) -> Result<MtpPath, String> {
+    let path = path
+        .strip_prefix("mtp://")
+        .ok_or_else(|| format!("Not an MTP path: {path}"))?
+        .trim_end_matches('/');
+    let mut segments = path.split('/').filter(|segment| !segment.is_empty());
+    let location_id = segments
+        .next()
+        .and_then(|segment| u64::from_str_radix(segment, 16).ok())
+        .ok_or_else(|| format!("Invalid MTP device path: {path}"))?;
+    let storage_id = segments
+        .next()
+        .map(|segment| {
+            u64::from_str_radix(segment, 16)
+                .map_err(|_| format!("Invalid MTP storage path: {path}"))
+        })
+        .transpose()?;
+    let folders = segments
+        .map(decode_mtp_segment)
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok(MtpPath {
+        location_id,
+        storage_id,
+        folders,
+    })
+}
+
+fn encode_mtp_segment(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+fn decode_mtp_segment(value: &str) -> Result<String, String> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = value
+                .get(index + 1..index + 3)
+                .ok_or_else(|| "Invalid escaped character in MTP path".to_string())?;
+            decoded.push(
+                u8::from_str_radix(hex, 16)
+                    .map_err(|_| "Invalid escaped character in MTP path".to_string())?,
+            );
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| "MTP path contains invalid UTF-8".to_string())
+}
+
+fn mtp_child_path(location_id: u64, storage_id: u64, folders: &[String], is_dir: bool) -> String {
+    let mut path = format!("mtp://{location_id:x}/{storage_id:x}/");
+    for (index, folder) in folders.iter().enumerate() {
+        if index > 0 {
+            path.push('/');
+        }
+        path.push_str(&encode_mtp_segment(folder));
+    }
+    if is_dir && !folders.is_empty() {
+        path.push('/');
+    }
+    path
+}
+
+fn mtp_object_to_dto(
+    location_id: u64,
+    storage_id: u64,
+    parent_folders: &[String],
+    object: mtp_rs::mtp::ObjectInfo,
+) -> FileItemDto {
+    let is_dir = object.is_folder();
+    let mut path_folders = parent_folders.to_vec();
+    path_folders.push(object.filename.clone());
+    let path = mtp_child_path(location_id, storage_id, &path_folders, is_dir);
+    let extension = if is_dir {
+        None
+    } else {
+        object
+            .filename
+            .rsplit_once('.')
+            .map(|(_, extension)| extension.to_string())
+            .filter(|extension| !extension.is_empty())
+    };
+    let is_hidden = object.filename.starts_with('.');
+
+    FileItemDto {
+        id: path.clone(),
+        name: object.filename,
+        path,
+        file_type: if is_dir {
+            "folder".to_string()
+        } else {
+            classify_extension(extension.as_deref()).to_string()
+        },
+        size: if is_dir { 0 } else { object.size },
+        modified: None,
+        is_dir,
+        is_hidden,
+        extension,
+    }
+}
+
+async fn list_mtp_directory(path: &str, show_hidden: bool) -> Result<DirListing, String> {
+    let parsed = parse_mtp_path(path)?;
+    let device = MtpDevice::open_by_location(parsed.location_id)
+        .await
+        .map_err(|error| format!("Failed to connect to USB device: {error}"))?;
+    let device_info = device.device_info();
+    let device_name = (!device_info.model.trim().is_empty())
+        .then_some(device_info.model.as_str())
+        .or_else(|| {
+            (!device_info.manufacturer.trim().is_empty())
+                .then_some(device_info.manufacturer.as_str())
+        })
+        .unwrap_or("USB device")
+        .to_string();
+    let root_path = format!("mtp://{:x}/", parsed.location_id);
+
+    let storages = device
+        .storages()
+        .await
+        .map_err(|error| format!("Failed to read phone storage: {error}"))?;
+
+    let Some(storage_id) = parsed.storage_id else {
+        let mut items: Vec<FileItemDto> = storages
+            .iter()
+            .map(|storage| {
+                let name = storage.info().description.clone();
+                let storage_path = format!("mtp://{:x}/{:x}/", parsed.location_id, storage.id().0);
+                FileItemDto {
+                    id: storage_path.clone(),
+                    name,
+                    path: storage_path,
+                    file_type: "folder".to_string(),
+                    size: 0,
+                    modified: None,
+                    is_dir: true,
+                    is_hidden: false,
+                    extension: None,
+                }
+            })
+            .collect();
+        items.sort_by_cached_key(|item| item.name.to_lowercase());
+        return Ok(DirListing {
+            path: root_path.clone(),
+            name: device_name.clone(),
+            breadcrumbs: vec![BreadcrumbItem {
+                name: device_name.clone(),
+                path: root_path,
+            }],
+            items,
+        });
+    };
+
+    let storage = storages
+        .into_iter()
+        .find(|storage| storage.id() == StorageId(storage_id))
+        .ok_or_else(|| "Phone storage is no longer available".to_string())?;
+
+    let mut parent = None;
+    for folder in &parsed.folders {
+        let children = storage
+            .list_objects(parent)
+            .await
+            .map_err(|error| format!("Failed to read phone folder: {error}"))?;
+        let object = children
+            .into_iter()
+            .find(|object| object.is_folder() && object.filename == *folder)
+            .ok_or_else(|| format!("Phone folder is no longer available: {folder}"))?;
+        parent = Some(object.handle);
+    }
+
+    let children = storage
+        .list_objects(parent)
+        .await
+        .map_err(|error| format!("Failed to read phone folder: {error}"))?;
+    let mut items: Vec<FileItemDto> = children
+        .into_iter()
+        .map(|object| mtp_object_to_dto(parsed.location_id, storage_id, &parsed.folders, object))
+        .filter(|item| show_hidden || !item.is_hidden)
+        .collect();
+    items.sort_by_cached_key(|item| (!item.is_dir, item.name.to_lowercase()));
+
+    let storage_path = format!("mtp://{:x}/{storage_id:x}/", parsed.location_id);
+    let storage_name = storage.info().description.clone();
+    let mut breadcrumbs = vec![
+        BreadcrumbItem {
+            name: device_name,
+            path: root_path,
+        },
+        BreadcrumbItem {
+            name: storage_name.clone(),
+            path: storage_path.clone(),
+        },
+    ];
+    let mut folder_path = storage_path;
+    for folder in &parsed.folders {
+        if !folder_path.ends_with('/') {
+            folder_path.push('/');
+        }
+        folder_path.push_str(&encode_mtp_segment(folder));
+        folder_path.push('/');
+        breadcrumbs.push(BreadcrumbItem {
+            name: folder.clone(),
+            path: folder_path.clone(),
+        });
+    }
+    let name = parsed.folders.last().cloned().unwrap_or(storage_name);
+
+    Ok(DirListing {
+        path: path.to_string(),
+        name,
+        breadcrumbs,
+        items,
+    })
+}
+
 #[tauri::command]
 pub async fn list_directory(path: String, show_hidden: Option<bool>) -> Result<DirListing, String> {
     let show_hidden = show_hidden.unwrap_or(false);
+    if path.starts_with("mtp://") {
+        return list_mtp_directory(&path, show_hidden).await;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let dir_path = PathBuf::from(&path);
         if !dir_path.exists() {
@@ -419,6 +840,21 @@ pub async fn list_subdirectories(
     show_hidden: Option<bool>,
 ) -> Result<Vec<TreeNode>, String> {
     let show_hidden = show_hidden.unwrap_or(false);
+    if path.starts_with("mtp://") {
+        return list_mtp_directory(&path, show_hidden).await.map(|listing| {
+            listing
+                .items
+                .into_iter()
+                .filter(|item| item.is_dir)
+                .map(|item| TreeNode {
+                    name: item.name,
+                    path: item.path,
+                    has_children: true,
+                    kind: "folder".to_string(),
+                })
+                .collect()
+        });
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let dir_path = PathBuf::from(&path);
         let entries = fs::read_dir(&dir_path)
@@ -566,10 +1002,128 @@ pub async fn get_thumbnail(path: String, max_size: Option<u32>) -> Result<Option
 }
 
 #[tauri::command]
-pub fn open_item(app: tauri::AppHandle, path: String) -> Result<(), String> {
+pub async fn open_item(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    if path.starts_with("mtp://") {
+        return open_mtp_file(app, &path).await;
+    }
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| format!("Failed to open item: {e}"))
+}
+
+async fn open_mtp_file(app: tauri::AppHandle, path: &str) -> Result<(), String> {
+    let parsed = parse_mtp_path(path)?;
+    let storage_id = parsed
+        .storage_id
+        .ok_or_else(|| "Select a file on the phone to open it".to_string())?;
+    let (file_name, parent_folders) = parsed
+        .folders
+        .split_last()
+        .ok_or_else(|| "Select a file on the phone to open it".to_string())?;
+
+    let device = MtpDevice::open_by_location(parsed.location_id)
+        .await
+        .map_err(|error| format!("Failed to connect to USB device: {error}"))?;
+    let storage = device
+        .storages()
+        .await
+        .map_err(|error| format!("Failed to read phone storage: {error}"))?
+        .into_iter()
+        .find(|storage| storage.id() == StorageId(storage_id))
+        .ok_or_else(|| "Phone storage is no longer available".to_string())?;
+
+    let mut parent = None;
+    for folder in parent_folders {
+        let children = storage
+            .list_objects(parent)
+            .await
+            .map_err(|error| format!("Failed to read phone folder: {error}"))?;
+        let object = children
+            .into_iter()
+            .find(|object| object.is_folder() && object.filename == *folder)
+            .ok_or_else(|| format!("Phone folder is no longer available: {folder}"))?;
+        parent = Some(object.handle);
+    }
+    let children = storage
+        .list_objects(parent)
+        .await
+        .map_err(|error| format!("Failed to read phone folder: {error}"))?;
+    let object = children
+        .into_iter()
+        .find(|object| !object.is_folder() && object.filename == *file_name)
+        .ok_or_else(|| format!("Phone file is no longer available: {file_name}"))?;
+    let mut download = storage
+        .download(object.handle, ByteRange::Full)
+        .await
+        .map_err(|error| format!("Failed to download phone file: {error}"))?;
+
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| format!("Failed to resolve app cache directory: {error}"))?
+        .join("mtp");
+    fs::create_dir_all(&cache_dir)
+        .map_err(|error| format!("Failed to create phone file cache: {error}"))?;
+    let extension = file_name
+        .rsplit_once('.')
+        .map(|(_, extension)| extension)
+        .filter(|extension| {
+            !extension.is_empty()
+                && extension.len() <= 16
+                && extension
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric())
+        });
+    let mut output = None;
+    for _ in 0..100 {
+        let sequence = std::sync::atomic::AtomicU64::fetch_add(
+            &MTP_DOWNLOAD_SEQUENCE,
+            1,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        let mut name = format!("phone-file-{}-{sequence}", parsed.location_id);
+        if let Some(extension) = extension {
+            name.push('.');
+            name.push_str(extension);
+        }
+        let target = cache_dir.join(name);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(file) => {
+                output = Some((file, target));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                return Err(format!("Failed to create cached phone file: {error}"));
+            }
+        }
+    }
+    let (mut file, target) =
+        output.ok_or_else(|| "Could not create a unique cached phone file".to_string())?;
+
+    while let Some(chunk) = download.next_chunk().await {
+        let chunk = match chunk {
+            Ok(chunk) => chunk,
+            Err(error) => {
+                drop(file);
+                let _ = fs::remove_file(&target);
+                return Err(format!("Failed to download phone file: {error}"));
+            }
+        };
+        if let Err(error) = std::io::Write::write_all(&mut file, &chunk) {
+            drop(file);
+            let _ = fs::remove_file(&target);
+            return Err(format!("Failed to cache phone file: {error}"));
+        }
+    }
+    drop(file);
+    app.opener()
+        .open_path(target.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|error| format!("Failed to open downloaded phone file: {error}"))
 }
 
 #[tauri::command]
@@ -774,5 +1328,72 @@ mod large_file_scan_tests {
             batch.warnings[0].path,
             unavailable.to_string_lossy().into_owned()
         );
+    }
+
+    #[test]
+    fn linux_mount_filter_keeps_user_storage_and_hides_system_mounts() {
+        let home = Path::new("/home/alice");
+        assert!(is_linux_visible_mount(Path::new("/"), "ext4", false, home));
+        assert!(is_linux_visible_mount(home, "ext4", false, home));
+        assert!(is_linux_visible_mount(
+            Path::new("/run/media/alice/USB"),
+            "exfat",
+            false,
+            home
+        ));
+        assert!(is_linux_visible_mount(
+            Path::new("/run/user/1000/gvfs/mtp:host=phone"),
+            "fuse.gvfsd-fuse",
+            false,
+            home
+        ));
+        assert!(is_linux_visible_mount(
+            Path::new("/run/user/1000/gvfs"),
+            "fuse.gvfsd-fuse",
+            false,
+            home
+        ));
+        assert!(!is_linux_visible_mount(
+            Path::new("/proc"),
+            "proc",
+            false,
+            home
+        ));
+        assert!(!is_linux_visible_mount(
+            Path::new("/var/lib/snapd/snap"),
+            "squashfs",
+            false,
+            home
+        ));
+        assert!(!is_linux_visible_mount(
+            Path::new("/var/log"),
+            "ext4",
+            false,
+            home
+        ));
+    }
+
+    #[test]
+    fn mtp_paths_round_trip_encoded_folder_names() {
+        let folder = "Camera Roll #1";
+        let path = mtp_child_path(0x2a, 0x10, &[folder.to_string()], true);
+        let parsed = parse_mtp_path(&path).unwrap();
+
+        assert_eq!(parsed.location_id, 0x2a);
+        assert_eq!(parsed.storage_id, Some(0x10));
+        assert_eq!(parsed.folders, vec![folder]);
+        assert!(path.contains("Camera%20Roll%20%231"));
+    }
+
+    #[test]
+    fn mtp_path_rejects_malformed_escapes() {
+        assert!(parse_mtp_path("mtp://2a/10/folder%2").is_err());
+        assert!(parse_mtp_path("mtp://not-a-location/").is_err());
+    }
+
+    #[test]
+    fn gvfs_mount_filter_selects_only_mtp_mounts() {
+        assert!(is_gvfs_mtp_mount("mtp:host=device"));
+        assert!(!is_gvfs_mtp_mount("smb-share:server=files"));
     }
 }

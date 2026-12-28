@@ -45,14 +45,16 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
   * **Trash** management integrated with system directories.
 
   * Core file operations: copy, cut, paste, rename, delete, and create new files/folders.
+  * Browse USB-connected Android phones that expose MTP.
 
 * **Built-in Component Showcase:** Includes a dedicated showcase view to preview and test the custom `expressive` UI components.
 
 ## 🗺️ Roadmap
 
 ### Known Issues
+*  The Open With action does not work correctly yet
 
-* **Open With:** The Open With action does not work correctly yet.
+*  Drag and drop from the file manager to the desktop does not work yet..
 
 ### Planned Features
 
@@ -67,6 +69,10 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 * **Backend:** Rust, Tauri
 
 * **Platform Support:** Linux (primary focus), Windows
+
+### USB phones
+
+Unlock the Android phone and select **File transfer (MTP)** in its USB settings. On Linux, the system must allow USB access through its udev rules. If the desktop exposes the phone through GVFS, Mochi Hako uses that mount; otherwise, close apps that already hold an exclusive MTP connection. iPhone/PTP browsing is not supported.
 
 ## 📁 Project Structure
 
