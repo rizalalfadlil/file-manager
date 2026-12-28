@@ -835,30 +835,32 @@ export default function Items({
           >
 
           </SplitButton>
-          <Button
-            icon="filter_alt"
-            variant={filterBy ? "filled" : "tonal"}
-            onClick={(e) => openAnchoredMenu(e, "bottom-end")}
-          >
-            {filterBy
-              ? t(
+          <div className="flex items-center gap-2">
+            <Button
+              icon="filter_alt"
+              variant={filterBy ? "filled" : "tonal"}
+              onClick={(e) => openAnchoredMenu(e, "bottom-end")}
+            >
+              {filterBy
+                ? t(
                   filterBy === "folder"
                     ? "Folder"
                     : `${filterBy[0].toUpperCase()}${filterBy.slice(1)}`,
                 )
-              : t("Filter")}
-          </Button>
-          <ButtonGroup
-            options={DISPLAY_OPTIONS}
-            value={display}
-            onChange={(val) => {
-              setPalette(val as "list" | "grid");
-              setScrollTop(0);
-              if (scrollViewportRef.current) {
-                scrollViewportRef.current.scrollTop = 0;
-              }
-            }}
-          />
+                : t("Filter")}
+            </Button>
+            <ButtonGroup
+              options={DISPLAY_OPTIONS}
+              value={display}
+              onChange={(val) => {
+                setPalette(val as "list" | "grid");
+                setScrollTop(0);
+                if (scrollViewportRef.current) {
+                  scrollViewportRef.current.scrollTop = 0;
+                }
+              }}
+            />
+          </div>
         </div>
       </div>
       <AnimatePresence initial={false}>

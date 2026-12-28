@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Badge,
   Button,
@@ -33,22 +33,31 @@ export default function OpenWithDialog({
   onError,
 }: OpenWithDialogProps) {
   const { t } = usePreferences();
-  const [apps, setApps] = useState<OpenWithApp[]>([]);
+  const [appList, setAppList] = useState<{
+    path: string;
+    apps: OpenWithApp[];
+  } | null>(null);
   const [loading, setLoading] = useState(false);
+  const onErrorRef = useRef(onError);
+  const targetPath = target?.path;
+  const apps = appList && appList.path === targetPath ? appList.apps : [];
 
   useEffect(() => {
-    if (!open || !target) return;
+    onErrorRef.current = onError;
+  }, [onError]);
+
+  useEffect(() => {
+    if (!open || !targetPath) return;
     let cancelled = false;
     setLoading(true);
-    setApps([]);
 
     fsApi
-      .listOpenWithApps(target.path)
+      .listOpenWithApps(targetPath)
       .then((res) => {
-        if (!cancelled) setApps(res);
+        if (!cancelled) setAppList({ path: targetPath, apps: res });
       })
       .catch((err) => {
-        if (!cancelled) onError?.(err);
+        if (!cancelled) onErrorRef.current?.(err);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -57,7 +66,7 @@ export default function OpenWithDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, target, onError]);
+  }, [open, targetPath]);
 
   const handleLaunch = (app: OpenWithApp) => {
     if (!target) return;
@@ -86,25 +95,22 @@ export default function OpenWithDialog({
         </Button>
       }
     >
-      {loading ? (
+      {loading && (
         <div className="flex flex-col gap-3 py-4">
           <LinearProgress />
           <p className="md-body-small text-center opacity-70">
             {t("Loading supported applications...")}
           </p>
         </div>
-      ) : apps.length === 0 ? (
-        <p className="md-body-medium py-4 text-center opacity-70">
-          {t("No supported applications found")}
-        </p>
-      ) : (
+      )}
+      {apps.length > 0 ? (
         <ScrollArea maxHeight={300}>
-          <div className="flex flex-col gap-1 pr-2">
+          <div className="flex flex-col gap-1 pr-2 ">
             {apps.map((app) => (
               <button
                 key={app.id}
                 type="button"
-                className="md-file-item flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left"
+                className="hover:bg-(--md-sys-color-surface)! md-file-item flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left"
                 onClick={() => handleLaunch(app)}
               >
                 <span
@@ -149,7 +155,11 @@ export default function OpenWithDialog({
             ))}
           </div>
         </ScrollArea>
-      )}
+      ) : !loading ? (
+        <p className="md-body-medium py-4 text-center opacity-70">
+          {t("No supported applications found")}
+        </p>
+      ) : null}
     </Dialog>
   );
 }

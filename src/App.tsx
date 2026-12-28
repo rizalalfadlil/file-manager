@@ -933,7 +933,7 @@ function AppContent() {
           originRect={openWithOrigin}
           onClose={() => setOpenWithTarget(null)}
           onError={(error) =>
-            showSnackbar(t("Failed to open item: {error}", { error }), "error")
+            showSnackbar(t("Failed to open item: {error}", { error: String(error) }), "error")
           }
         />
         <Snackbar

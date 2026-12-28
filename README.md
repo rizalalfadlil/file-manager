@@ -45,6 +45,7 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
   * **Trash** management integrated with system directories.
 
   * Core file operations: copy, cut, paste, rename, delete, and create new files/folders.
+  
   * Browse USB-connected Android phones that expose MTP.
 
 * **Built-in Component Showcase:** Includes a dedicated showcase view to preview and test the custom `expressive` UI components.
@@ -52,7 +53,6 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 ## 🗺️ Roadmap
 
 ### Known Issues
-*  The Open With action does not work correctly yet
 
 *  Dragging outside the app didn't work
 
