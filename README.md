@@ -5,8 +5,8 @@
 # Mochi Hako (もち箱)
 
 <p align="center">
-  <a href="https://github.com/rizalalfadlil/mochi-hako/releases/tag/v0.1.0">
-    <img src="https://img.shields.io/badge/Download-v0.1.0-6750A4?style=for-the-badge" alt="Download Mochi Hako v0.1.0" />
+  <a href="https://github.com/rizalalfadlil/mochi-hako/releases/tag/v0.9.0">
+    <img src="https://img.shields.io/badge/Download-v0.9.0-6750A4?style=for-the-badge" alt="Download Mochi Hako v0.9.0" />
   </a>
 </p>
 
