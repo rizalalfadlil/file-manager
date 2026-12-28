@@ -74,6 +74,72 @@ pub fn open_with(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed to open item: {e}"))
 }
 
+pub fn get_file_app_icon(_extension: &str) -> Option<String> {
+    None
+}
+
+pub fn list_open_with_apps(path: &Path) -> Vec<crate::models::OpenWithApp> {
+    let mut apps = Vec::new();
+    if path.is_dir() {
+        apps.push(crate::models::OpenWithApp {
+            id: "xdg-open".to_string(),
+            name: "File Manager".to_string(),
+            command: "xdg-open".to_string(),
+            icon: None,
+            is_default: true,
+        });
+        apps.push(crate::models::OpenWithApp {
+            id: "terminal".to_string(),
+            name: "Terminal".to_string(),
+            command: "terminal".to_string(),
+            icon: None,
+            is_default: false,
+        });
+        for (name, bin) in [("Visual Studio Code", "code"), ("Cursor", "cursor")] {
+            if Command::new("which").arg(bin).output().map(|o| o.status.success()).unwrap_or(false) {
+                apps.push(crate::models::OpenWithApp {
+                    id: bin.to_string(),
+                    name: name.to_string(),
+                    command: bin.to_string(),
+                    icon: None,
+                    is_default: false,
+                });
+            }
+        }
+    } else {
+        apps.push(crate::models::OpenWithApp {
+            id: "xdg-open".to_string(),
+            name: "System Default".to_string(),
+            command: "xdg-open".to_string(),
+            icon: None,
+            is_default: true,
+        });
+        for (name, bin) in [("Visual Studio Code", "code"), ("Text Editor", "gedit")] {
+            if Command::new("which").arg(bin).output().map(|o| o.status.success()).unwrap_or(false) {
+                apps.push(crate::models::OpenWithApp {
+                    id: bin.to_string(),
+                    name: name.to_string(),
+                    command: bin.to_string(),
+                    icon: None,
+                    is_default: false,
+                });
+            }
+        }
+    }
+    apps
+}
+
+pub fn open_with_app(path: &Path, command: &str) -> Result<(), String> {
+    if command == "terminal" {
+        return open_in_terminal(path);
+    }
+    Command::new(command)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to launch {command}: {e}"))
+}
+
 pub fn start_external_drag(
     window: &tauri::WebviewWindow,
     paths: Vec<PathBuf>,

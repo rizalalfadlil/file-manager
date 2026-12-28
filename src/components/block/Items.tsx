@@ -4,6 +4,7 @@ import {
   AnchorRect,
   Button,
   ButtonGroup,
+  DialogOriginRect,
   FloatingToolbar,
   LinearProgress,
   Menu,
@@ -11,6 +12,7 @@ import {
   ScrollArea,
   SplitButton,
 } from "../expressive";
+import type { OpenWithTarget } from "./OpenWithDialog";
 import {
   FileItem,
   formatBytes,
@@ -39,8 +41,11 @@ type ItemsProps = {
   onClearClipboard: () => void;
   onPaste: (destination?: string) => void;
   onDelete: (targets: ContextMenuTarget[]) => void;
+  onOpenWith?: (target: OpenWithTarget, origin?: DialogOriginRect | null) => void;
   showSnackbar: (message: string, icon?: string) => void;
 };
+
+const appIconCache = new Map<string, string | null>();
 
 export default function Items({
   setFile,
@@ -51,6 +56,7 @@ export default function Items({
   onClearClipboard,
   onPaste,
   onDelete,
+  onOpenWith,
   showSnackbar,
 }: ItemsProps) {
   const {
@@ -80,6 +86,59 @@ export default function Items({
   const [thumbnails, setThumbnails] = useState<Record<string, string | null>>(
     {},
   );
+  const [appIcons, setAppIcons] = useState<Record<string, string | null>>({});
+
+  useEffect(() => {
+    const uniqueExts = Array.from(
+      new Set(
+        items
+          .filter((item) => !item.is_dir && item.extension)
+          .map((item) => item.extension!.toLowerCase()),
+      ),
+    );
+    const missing = uniqueExts.filter((ext) => !appIconCache.has(ext));
+    if (missing.length === 0) {
+      if (uniqueExts.length > 0) {
+        setAppIcons((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const ext of uniqueExts) {
+            const val = appIconCache.get(ext) ?? null;
+            if (next[ext] !== val) {
+              next[ext] = val;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
+      return;
+    }
+
+    let cancelled = false;
+    fsApi
+      .getFileAppIcons(missing)
+      .then((res) => {
+        if (cancelled) return;
+        for (const ext of missing) {
+          appIconCache.set(ext, res[ext] ?? null);
+        }
+        setAppIcons((prev) => {
+          const next = { ...prev };
+          for (const ext of missing) {
+            next[ext] = res[ext] ?? null;
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        // Ignore icon extraction errors and keep Material icon fallback
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
   const thumbRequestedRef = useRef<Set<string>>(new Set());
   const thumbQueueRef = useRef<string[]>([]);
   const thumbActiveRef = useRef<number>(0);
@@ -686,18 +745,15 @@ export default function Items({
           {
             id: "open-with",
             icon: "open_with",
-            ariaLabel: selectedItem?.is_dir
-              ? t("Open in System Explorer")
-              : t("Open with..."),
+            ariaLabel: t("Open with..."),
             disabled: selectedFile.length !== 1,
             onClick: () => {
               if (selectedItem) {
-                fsApi.openWith(selectedItem.path).catch((error) =>
-                  showSnackbar(
-                    t("Failed to open item: {error}", { error }),
-                    "error",
-                  ),
-                );
+                onOpenWith?.({
+                  name: selectedItem.name,
+                  path: selectedItem.path,
+                  isDir: selectedItem.is_dir,
+                });
               }
             },
           },
@@ -918,6 +974,11 @@ export default function Items({
                     totalCount={sortedFileList.length}
                     columns={cols}
                     thumbnail={thumbnails[file.path]}
+                    appIcon={
+                      !file.is_dir && file.extension
+                        ? appIcons[file.extension.toLowerCase()] ?? null
+                        : null
+                    }
                     isSelected={selectedSet.has(file.id)}
                     isBookmarked={isBookmarked(file.path)}
                     isDropTarget={file.is_dir && dragDrop?.dropTargetPath === file.path}

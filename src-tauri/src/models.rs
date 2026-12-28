@@ -107,3 +107,12 @@ pub struct SystemThemeInfo {
     pub mode: String,
     pub accent_color: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenWithApp {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub icon: Option<String>,
+    pub is_default: bool,
+}

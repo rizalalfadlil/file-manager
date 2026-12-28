@@ -96,6 +96,14 @@ export type SystemThemeInfo = {
   accent_color: string;
 };
 
+export type OpenWithApp = {
+  id: string;
+  name: string;
+  command: string;
+  icon: string | null;
+  is_default: boolean;
+};
+
 export function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -194,4 +202,13 @@ export const fsApi = {
 
   openWith: (path: string) =>
     invoke<void>("open_with", { path }),
+
+  listOpenWithApps: (path: string) =>
+    invoke<OpenWithApp[]>("list_open_with_apps", { path }),
+
+  openWithApp: (path: string, command: string) =>
+    invoke<void>("open_with_app", { path, command }),
+
+  getFileAppIcons: (extensions: string[]) =>
+    invoke<Record<string, string>>("get_file_app_icons", { extensions }),
 };

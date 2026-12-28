@@ -37,6 +37,7 @@ import Bookmark from "./components/block/Bookmark";
 import Trash from "./components/block/Trash";
 import AppDialogs from "./components/block/AppDialogs";
 import type { PropertiesDialogItem } from "./components/block/AppDialogs";
+import OpenWithDialog, { OpenWithTarget } from "./components/block/OpenWithDialog";
 
 const joinPath = (parent: string, name: string) => {
   if (!parent) return name;
@@ -114,6 +115,8 @@ function AppContent() {
   const [searchResults, setSearchResults] = useState<FileItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [currentPage, setCurrentPage] = useState<"files" | "settings" | "bookmark" | "trash">("files");
+  const [openWithTarget, setOpenWithTarget] = useState<OpenWithTarget | null>(null);
+  const [openWithOrigin, setOpenWithOrigin] = useState<DialogOriginRect | null>(null);
 
   useEffect(() => {
     document.getElementById("app-splash")?.remove();
@@ -478,9 +481,21 @@ function AppContent() {
         }
       },
       onOpenWith: (target) => {
-        fsApi.openWith(target.path).catch((error) =>
-          showSnackbar(t("Failed to open item: {error}", { error }), "error"),
+        setOpenWithOrigin(
+          contextMenu.open
+            ? {
+                left: contextMenu.x,
+                top: contextMenu.y,
+                width: 0,
+                height: 0,
+              }
+            : null,
         );
+        setOpenWithTarget({
+          name: target.name,
+          path: target.path,
+          isDir: target.kind === "folder" || target.kind === "drive",
+        });
       },
       onRename: openRenameDialog,
       onProperties: openPropertiesDialog,
@@ -824,6 +839,10 @@ function AppContent() {
         pasteItems(destination ?? currentPath)
       }
       onDelete={deleteSelectedItems}
+      onOpenWith={(target, origin) => {
+        setOpenWithOrigin(origin ?? null);
+        setOpenWithTarget(target);
+      }}
       showSnackbar={showSnackbar}
     />),
     "settings": <Settings />,
@@ -907,6 +926,15 @@ function AppContent() {
           propertiesItems={propertiesItems}
           formatTimestamp={formatTimestamp}
           onCloseProperties={() => setPropertiesOpen(false)}
+        />
+        <OpenWithDialog
+          open={Boolean(openWithTarget)}
+          target={openWithTarget}
+          originRect={openWithOrigin}
+          onClose={() => setOpenWithTarget(null)}
+          onError={(error) =>
+            showSnackbar(t("Failed to open item: {error}", { error }), "error")
+          }
         />
         <Snackbar
           open={snackbar.open}

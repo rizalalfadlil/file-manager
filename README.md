@@ -54,7 +54,7 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 ### Known Issues
 *  The Open With action does not work correctly yet
 
-*  Drag and drop from the file manager to the desktop does not work yet..
+*  Dragging outside the app didn't work
 
 ### Planned Features
 
@@ -72,7 +72,7 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 
 ### USB phones
 
-Unlock the Android phone and select **File transfer (MTP)** in its USB settings. On Linux, the system must allow USB access through its udev rules. If the desktop exposes the phone through GVFS, Mochi Hako uses that mount; otherwise, close apps that already hold an exclusive MTP connection. iPhone/PTP browsing is not supported.
+Unlock the Android phone and select **File transfer (MTP)** in its USB settings. On Windows, confirm that it appears in File Explorer or Device Manager under **Portable Devices**; if not, update or reinstall its MTP driver. On Linux, the system must allow USB access through its udev rules. If the desktop exposes the phone through GVFS, Mochi Hako uses that mount; otherwise, close apps that already hold an exclusive MTP connection. iPhone/PTP browsing is not supported.
 
 ## 📁 Project Structure
 

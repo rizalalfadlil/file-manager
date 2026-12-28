@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use image::ImageFormat;
-use mtp_rs::mtp::{ByteRange, MtpDevice, StorageId};
+use mtp_rs::mtp::{ByteRange, Error as MtpError, MtpDevice, StorageId};
 use sysinfo::{Disk, DiskRefreshKind, Disks};
 use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
@@ -529,11 +529,25 @@ fn mtp_object_to_dto(
     }
 }
 
+fn mtp_connection_error(error: MtpError) -> String {
+    #[cfg(target_os = "windows")]
+    if matches!(&error, MtpError::Unsupported) {
+        return format!(
+            "Failed to connect to USB device: Windows could not open an MTP session ({error}). \
+             Confirm that the phone appears in File Explorer or Device Manager under Portable \
+             Devices. Reconnect it while unlocked with File transfer selected; if it is missing, \
+             update or reinstall its MTP driver."
+        );
+    }
+
+    format!("Failed to connect to USB device: {error}")
+}
+
 async fn list_mtp_directory(path: &str, show_hidden: bool) -> Result<DirListing, String> {
     let parsed = parse_mtp_path(path)?;
     let device = MtpDevice::open_by_location(parsed.location_id)
         .await
-        .map_err(|error| format!("Failed to connect to USB device: {error}"))?;
+        .map_err(mtp_connection_error)?;
     let device_info = device.device_info();
     let device_name = (!device_info.model.trim().is_empty())
         .then_some(device_info.model.as_str())
@@ -1023,7 +1037,7 @@ async fn open_mtp_file(app: tauri::AppHandle, path: &str) -> Result<(), String> 
 
     let device = MtpDevice::open_by_location(parsed.location_id)
         .await
-        .map_err(|error| format!("Failed to connect to USB device: {error}"))?;
+        .map_err(mtp_connection_error)?;
     let storage = device
         .storages()
         .await
@@ -1136,6 +1150,39 @@ pub async fn open_with(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || platform::open_with(Path::new(&path)))
         .await
         .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn list_open_with_apps(path: String) -> Result<Vec<crate::models::OpenWithApp>, String> {
+    tauri::async_runtime::spawn_blocking(move || platform::list_open_with_apps(Path::new(&path)))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
+}
+
+#[tauri::command]
+pub fn open_with_app(path: String, command: String) -> Result<(), String> {
+    platform::open_with_app(Path::new(&path), &command)
+}
+
+#[tauri::command]
+pub async fn get_file_app_icons(
+    extensions: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut map = std::collections::HashMap::new();
+        for ext in extensions {
+            let clean = ext.trim().trim_start_matches('.').to_lowercase();
+            if clean.is_empty() || map.contains_key(&clean) {
+                continue;
+            }
+            if let Some(icon) = platform::get_file_app_icon(&clean) {
+                map.insert(clean, icon);
+            }
+        }
+        map
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
@@ -1395,5 +1442,13 @@ mod large_file_scan_tests {
     fn gvfs_mount_filter_selects_only_mtp_mounts() {
         assert!(is_gvfs_mtp_mount("mtp:host=device"));
         assert!(!is_gvfs_mtp_mount("smb-share:server=files"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_mtp_unsupported_error_explains_driver_recovery() {
+        let error = mtp_connection_error(MtpError::Unsupported);
+        assert!(error.contains("Portable Devices"));
+        assert!(error.contains("MTP driver"));
     }
 }

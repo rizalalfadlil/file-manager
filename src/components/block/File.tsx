@@ -23,6 +23,7 @@ type FileProps = {
   totalCount?: number;
   columns?: number;
   thumbnail?: string | null;
+  appIcon?: string | null;
   isSelected: boolean;
   isBookmarked?: boolean;
   isDropTarget?: boolean;
@@ -80,6 +81,7 @@ function FileComponent({
   totalCount = 1,
   columns = 1,
   thumbnail,
+  appIcon,
   isSelected,
   isBookmarked = false,
   isDropTarget = false,
@@ -165,12 +167,21 @@ function FileComponent({
             fill={iconShapeFill}
             style={{ position: "absolute", inset: 0 }}
           />
-          <Icon
-            name={iconName}
-            size={20}
-            filled={isSelected || file.is_dir}
-            style={{ color: iconForeground, position: "relative" }}
-          />
+          {appIcon ? (
+            <img
+              src={appIcon}
+              alt=""
+              draggable={false}
+              className="relative h-[18px] w-[18px] object-contain"
+            />
+          ) : (
+            <Icon
+              name={iconName}
+              size={20}
+              filled={isSelected || file.is_dir}
+              style={{ color: iconForeground, position: "relative" }}
+            />
+          )}
         </span>
 
         <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -248,12 +259,21 @@ function FileComponent({
                 transform: "translate(-50%, -50%)",
               }}
             />
-            <Icon
-              name={iconName}
-              filled={!isSelected}
-              style={{ color: iconForeground, position: "relative" }}
-              size={48}
-            />
+            {appIcon ? (
+              <img
+                src={appIcon}
+                alt=""
+                draggable={false}
+                className="relative h-11 w-11 object-contain drop-shadow-sm"
+              />
+            ) : (
+              <Icon
+                name={iconName}
+                filled={!isSelected}
+                style={{ color: iconForeground, position: "relative" }}
+                size={48}
+              />
+            )}
           </span>
         )}
       </div>

@@ -27,6 +27,18 @@ pub fn open_with(path: &Path) -> Result<(), String> {
     imp::open_with(path)
 }
 
+pub fn get_file_app_icon(extension: &str) -> Option<String> {
+    imp::get_file_app_icon(extension)
+}
+
+pub fn list_open_with_apps(path: &Path) -> Vec<crate::models::OpenWithApp> {
+    imp::list_open_with_apps(path)
+}
+
+pub fn open_with_app(path: &Path, command: &str) -> Result<(), String> {
+    imp::open_with_app(path, command)
+}
+
 pub fn start_external_drag(
     window: &tauri::WebviewWindow,
     paths: Vec<PathBuf>,
