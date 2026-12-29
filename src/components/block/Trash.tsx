@@ -294,10 +294,7 @@ export default function Trash() {
       <ScrollArea maxHeight="100%" className="trash-page-scroll h-full min-h-0">
         <header className="trash-page__header">
           <div className="min-w-0">
-            <h1 className="md-headline-small">{t("Trash & cleanup")}</h1>
-            <p className="md-body-medium opacity-70">
-              {t("Review large files and manage items already in Trash.")}
-            </p>
+            <h1 className="md-headline-small">{t("Storage Management")}</h1>
           </div>
         </header>
 

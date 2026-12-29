@@ -51,6 +51,9 @@ pub fn get_system_theme() -> crate::models::SystemThemeInfo {
     imp::get_system_theme()
 }
 
-pub fn set_wallpaper(path: &Path) -> Result<(), String> {
-    imp::set_wallpaper(path)
+pub fn set_wallpaper(
+    path: &Path,
+    target: crate::models::WallpaperTarget,
+) -> Result<(), String> {
+    imp::set_wallpaper(path, target)
 }

@@ -1253,18 +1253,22 @@ pub fn get_system_theme() -> crate::models::SystemThemeInfo {
 }
 
 #[tauri::command]
-pub async fn set_wallpaper(path: String) -> Result<(), String> {
+pub async fn set_wallpaper(
+    path: String,
+    target: Option<crate::models::WallpaperTarget>,
+) -> Result<(), String> {
     if path.starts_with("mtp://") {
         return Err("Wallpapers cannot be set from a phone".to_string());
     }
-    let target = PathBuf::from(&path);
-    if !target.is_file() {
+    let target = target.unwrap_or(crate::models::WallpaperTarget::Desktop);
+    let image_path = PathBuf::from(&path);
+    if !image_path.is_file() {
         return Err(format!("Image file not found: {path}"));
     }
-    if !is_supported_image_ext(target.extension().and_then(|ext| ext.to_str())) {
+    if !is_supported_image_ext(image_path.extension().and_then(|ext| ext.to_str())) {
         return Err("Selected file is not a supported image".to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || platform::set_wallpaper(&target))
+    tauri::async_runtime::spawn_blocking(move || platform::set_wallpaper(&image_path, target))
         .await
         .map_err(|error| format!("Task join error: {error}"))?
 }

@@ -599,6 +599,7 @@ fn set_gsettings_wallpaper(
     schema: &str,
     key: &str,
     as_uri: bool,
+    dark_key: Option<&str>,
 ) -> Option<Result<(), String>> {
     let value = if as_uri {
         file_uri(path)
@@ -606,28 +607,141 @@ fn set_gsettings_wallpaper(
         path.to_string_lossy().into_owned()
     };
     let result = run_wallpaper_command("gsettings", &["set", schema, key, &value])?;
-    if result.is_ok() && schema == "org.gnome.desktop.background" {
+    if result.is_ok() {
         // GNOME 42+ uses picture-uri-dark when the dark color scheme is active.
-        if let Some(Err(error)) = run_wallpaper_command(
-            "gsettings",
-            &["set", schema, "picture-uri-dark", &value],
-        ) {
-            eprintln!("Could not set dark GNOME wallpaper: {error}");
+        if let Some(dark_key) = dark_key {
+            if let Some(Err(error)) =
+                run_wallpaper_command("gsettings", &["set", schema, dark_key, &value])
+            {
+                eprintln!("Could not set dark wallpaper for '{schema}': {error}");
+            }
         }
     }
     Some(result)
 }
 
 fn set_gnome_wallpaper(path: &Path) -> Option<Result<(), String>> {
-    set_gsettings_wallpaper(path, "org.gnome.desktop.background", "picture-uri", true)
+    set_gsettings_wallpaper(
+        path,
+        "org.gnome.desktop.background",
+        "picture-uri",
+        true,
+        Some("picture-uri-dark"),
+    )
+}
+
+fn set_gnome_lockscreen_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    set_gsettings_wallpaper(
+        path,
+        "org.gnome.desktop.screensaver",
+        "picture-uri",
+        true,
+        Some("picture-uri-dark"),
+    )
 }
 
 fn set_cinnamon_wallpaper(path: &Path) -> Option<Result<(), String>> {
-    set_gsettings_wallpaper(path, "org.cinnamon.desktop.background", "picture-uri", true)
+    set_gsettings_wallpaper(
+        path,
+        "org.cinnamon.desktop.background",
+        "picture-uri",
+        true,
+        None,
+    )
+}
+
+fn set_cinnamon_lockscreen_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    set_gsettings_wallpaper(
+        path,
+        "org.cinnamon.desktop.screensaver",
+        "picture-uri",
+        true,
+        None,
+    )
 }
 
 fn set_mate_wallpaper(path: &Path) -> Option<Result<(), String>> {
-    set_gsettings_wallpaper(path, "org.mate.background", "picture-filename", false)
+    set_gsettings_wallpaper(
+        path,
+        "org.mate.background",
+        "picture-filename",
+        false,
+        None,
+    )
+}
+
+fn set_mate_lockscreen_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    set_gsettings_wallpaper(
+        path,
+        "org.mate.screensaver",
+        "picture-uri",
+        true,
+        None,
+    )
+}
+
+fn write_kscreenlockerrc(
+    path: &Path,
+    require_existing_config: bool,
+) -> Option<Result<(), String>> {
+    let config_path = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join(".config/kscreenlockerrc");
+    if require_existing_config && !config_path.exists() {
+        return None;
+    }
+    let config_str = config_path.to_string_lossy().into_owned();
+    let path_str = path.to_string_lossy().into_owned();
+    let mut last_error = None;
+
+    for bin in ["kwriteconfig6", "kwriteconfig5"] {
+        let mut succeeded = true;
+        for key in ["Image", "PreviewImage"] {
+            let args = [
+                "--file",
+                config_str.as_str(),
+                "--group",
+                "Greeter",
+                "--group",
+                "Wallpaper",
+                "--group",
+                "org.kde.image",
+                "--group",
+                "General",
+                "--key",
+                key,
+                path_str.as_str(),
+            ];
+            match run_wallpaper_command(bin, &args) {
+                Some(Ok(())) => {}
+                Some(Err(error)) => {
+                    last_error = Some(error);
+                    succeeded = false;
+                    break;
+                }
+                None => {
+                    succeeded = false;
+                    break;
+                }
+            }
+        }
+        if succeeded {
+            return Some(Ok(()));
+        }
+    }
+
+    Some(Err(
+        last_error.unwrap_or_else(|| "kwriteconfig6/kwriteconfig5 not found".to_string()),
+    ))
+}
+
+fn set_kde_lockscreen_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    write_kscreenlockerrc(path, false)
+}
+
+fn set_existing_kscreenlockerrc(path: &Path) -> Option<Result<(), String>> {
+    write_kscreenlockerrc(path, true)
 }
 
 fn set_plasma_wallpaper(path: &Path) -> Option<Result<(), String>> {
@@ -813,7 +927,7 @@ fn set_hyprpaper_wallpaper(path: &Path) -> Option<Result<(), String>> {
     }
 }
 
-pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+fn set_desktop_wallpaper(path: &Path) -> Result<(), String> {
     let desktop = desktop_env();
     let candidates: Vec<(&str, fn(&Path) -> Option<Result<(), String>>)> =
         if desktop.contains("hyprland") {
@@ -883,6 +997,88 @@ pub fn set_wallpaper(path: &Path) -> Result<(), String> {
             format!(" ({})", errors.join("; "))
         }
     ))
+}
+
+fn set_lockscreen_wallpaper(path: &Path) -> Result<(), String> {
+    let desktop = desktop_env();
+    let candidates: Vec<(&str, fn(&Path) -> Option<Result<(), String>>)> =
+        if desktop.contains("gnome")
+            || desktop.contains("unity")
+            || desktop.contains("budgie")
+            || desktop.contains("pantheon")
+            || desktop.contains("ubuntu")
+        {
+            vec![
+                ("GNOME", set_gnome_lockscreen_wallpaper),
+                ("KDE", set_existing_kscreenlockerrc),
+            ]
+        } else if desktop.contains("plasma") || desktop.contains("kde") {
+            vec![
+                ("KDE", set_kde_lockscreen_wallpaper),
+                ("GNOME", set_gnome_lockscreen_wallpaper),
+            ]
+        } else if desktop.contains("cinnamon") {
+            vec![
+                ("Cinnamon", set_cinnamon_lockscreen_wallpaper),
+                ("KDE", set_existing_kscreenlockerrc),
+            ]
+        } else if desktop.contains("mate") {
+            vec![
+                ("MATE", set_mate_lockscreen_wallpaper),
+                ("KDE", set_existing_kscreenlockerrc),
+            ]
+        } else {
+            vec![
+                ("GNOME", set_gnome_lockscreen_wallpaper),
+                ("KDE", set_existing_kscreenlockerrc),
+            ]
+        };
+
+    let mut errors = Vec::new();
+    for (name, method) in candidates {
+        match method(path) {
+            Some(Ok(())) => return Ok(()),
+            Some(Err(error)) => errors.push(format!("{name}: {error}")),
+            None => {}
+        }
+    }
+
+    if errors.is_empty() {
+        Err("Lock screen wallpaper is not supported on this desktop".to_string())
+    } else {
+        Err(format!(
+            "No supported lock screen wallpaper method succeeded ({})",
+            errors.join("; ")
+        ))
+    }
+}
+
+pub fn set_wallpaper(
+    path: &Path,
+    target: crate::models::WallpaperTarget,
+) -> Result<(), String> {
+    use crate::models::WallpaperTarget;
+
+    match target {
+        WallpaperTarget::Desktop => set_desktop_wallpaper(path),
+        WallpaperTarget::Lockscreen => set_lockscreen_wallpaper(path),
+        WallpaperTarget::Both => {
+            let desktop_result = set_desktop_wallpaper(path);
+            let lockscreen_result = set_lockscreen_wallpaper(path);
+            match (desktop_result, lockscreen_result) {
+                (Ok(()), Ok(())) => Ok(()),
+                (Ok(()), Err(error)) => {
+                    Err(format!("Desktop wallpaper set, but lock screen failed: {error}"))
+                }
+                (Err(error), Ok(())) => {
+                    Err(format!("Lock screen set, but desktop wallpaper failed: {error}"))
+                }
+                (Err(desktop_error), Err(lockscreen_error)) => Err(format!(
+                    "Desktop wallpaper: {desktop_error}; lock screen: {lockscreen_error}"
+                )),
+            }
+        }
+    }
 }
 
 #[cfg(test)]

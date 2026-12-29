@@ -46,7 +46,7 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 
   * Core file operations: copy, cut, paste, rename, delete, and create new files/folders.
 
-  * Set a selected image as your desktop wallpaper from the context menu or selection toolbar.
+  * Set a selected image as your desktop wallpaper, lock screen, or both from the context menu or selection toolbar.
 
   * Browse USB-connected Android phones that expose MTP.
 

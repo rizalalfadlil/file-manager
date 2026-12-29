@@ -12,7 +12,7 @@ import "./App.css";
 import Sidebar from "./components/block/Sidebar";
 import Items from "./components/block/Items";
 import Search from "./components/block/Search";
-import { ClipboardState, FileItem, fsApi } from "./api/fs";
+import { ClipboardState, FileItem, fsApi, WallpaperTarget } from "./api/fs";
 import { NavigationProvider, useNavigation } from "./api/navigation";
 import { BookmarkProvider, useBookmarks } from "./api/bookmarks";
 import {
@@ -38,6 +38,7 @@ import Trash from "./components/block/Trash";
 import AppDialogs from "./components/block/AppDialogs";
 import type { PropertiesDialogItem } from "./components/block/AppDialogs";
 import OpenWithDialog, { OpenWithTarget } from "./components/block/OpenWithDialog";
+import WallpaperDialog, { WallpaperDialogTarget } from "./components/block/WallpaperDialog";
 
 const joinPath = (parent: string, name: string) => {
   if (!parent) return name;
@@ -117,6 +118,11 @@ function AppContent() {
   const [currentPage, setCurrentPage] = useState<"files" | "settings" | "bookmark" | "trash">("files");
   const [openWithTarget, setOpenWithTarget] = useState<OpenWithTarget | null>(null);
   const [openWithOrigin, setOpenWithOrigin] = useState<DialogOriginRect | null>(null);
+  const [wallpaperDialogTarget, setWallpaperDialogTarget] =
+    useState<WallpaperDialogTarget | null>(null);
+  const [wallpaperOrigin, setWallpaperOrigin] =
+    useState<DialogOriginRect | null>(null);
+  const [applyingWallpaper, setApplyingWallpaper] = useState(false);
 
   useEffect(() => {
     document.getElementById("app-splash")?.remove();
@@ -466,16 +472,30 @@ function AppContent() {
     );
   };
 
-  const setImageAsWallpaper = (target: ContextMenuTarget) => {
+  const openWallpaperDialog = (
+    target: ContextMenuTarget,
+    origin?: DialogOriginRect | null,
+  ) => {
+    setWallpaperOrigin(origin ?? null);
+    setWallpaperDialogTarget({ name: target.name, path: target.path });
+  };
+
+  const applyWallpaper = (mode: WallpaperTarget) => {
+    if (!wallpaperDialogTarget) return;
+    setApplyingWallpaper(true);
     fsApi
-      .setWallpaper(target.path)
-      .then(() => showSnackbar(t("Wallpaper set"), "wallpaper"))
+      .setWallpaper(wallpaperDialogTarget.path, mode)
+      .then(() => {
+        setWallpaperDialogTarget(null);
+        showSnackbar(t("Wallpaper set"), "wallpaper");
+      })
       .catch((error) =>
         showSnackbar(
           t("Failed to set wallpaper: {error}", { error: String(error) }),
           "error",
         ),
-      );
+      )
+      .finally(() => setApplyingWallpaper(false));
   };
 
   const contextMenuItems = getContextMenuItems(
@@ -509,7 +529,13 @@ function AppContent() {
           isDir: target.kind === "folder" || target.kind === "drive",
         });
       },
-      onSetWallpaper: setImageAsWallpaper,
+      onSetWallpaper: (target) =>
+        openWallpaperDialog(target, {
+          left: contextMenu.x,
+          top: contextMenu.y,
+          width: 0,
+          height: 0,
+        }),
       onRename: openRenameDialog,
       onProperties: openPropertiesDialog,
       onCopy: copyItems,
@@ -856,7 +882,7 @@ function AppContent() {
         setOpenWithOrigin(origin ?? null);
         setOpenWithTarget(target);
       }}
-      onSetWallpaper={setImageAsWallpaper}
+      onSetWallpaper={(target) => openWallpaperDialog(target)}
       showSnackbar={showSnackbar}
     />),
     "settings": <Settings />,
@@ -949,6 +975,14 @@ function AppContent() {
           onError={(error) =>
             showSnackbar(t("Failed to open item: {error}", { error: String(error) }), "error")
           }
+        />
+        <WallpaperDialog
+          open={Boolean(wallpaperDialogTarget)}
+          target={wallpaperDialogTarget}
+          originRect={wallpaperOrigin}
+          applying={applyingWallpaper}
+          onClose={() => setWallpaperDialogTarget(null)}
+          onApply={applyWallpaper}
         />
         <Snackbar
           open={snackbar.open}

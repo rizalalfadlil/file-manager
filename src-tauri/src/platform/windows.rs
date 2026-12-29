@@ -780,31 +780,32 @@ pub fn get_system_theme() -> crate::models::SystemThemeInfo {
     crate::models::SystemThemeInfo { mode, accent_color }
 }
 
-pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+fn prepare_wallpaper_image(path: &Path) -> Result<PathBuf, String> {
     let extension = path
         .extension()
         .and_then(|ext| ext.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    // SystemParametersInfoW only accepts BMP, JPEG, and PNG files directly.
-    let wallpaper_path = if matches!(extension.as_str(), "bmp" | "jpg" | "jpeg" | "png") {
-        path.to_path_buf()
-    } else {
-        let image = image::open(path).map_err(|error| format!("Failed to decode image: {error}"))?;
-        let output_dir = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join("Mochi Hako");
-        std::fs::create_dir_all(&output_dir)
-            .map_err(|error| format!("Failed to prepare wallpaper directory: {error}"))?;
-        let converted = output_dir.join("wallpaper.png");
-        image
-            .save_with_format(&converted, ImageFormat::Png)
-            .map_err(|error| format!("Failed to convert image to PNG: {error}"))?;
-        converted
-    };
+    // Windows only accepts BMP, JPEG, and PNG files directly.
+    if matches!(extension.as_str(), "bmp" | "jpg" | "jpeg" | "png") {
+        return Ok(path.to_path_buf());
+    }
+    let image = image::open(path).map_err(|error| format!("Failed to decode image: {error}"))?;
+    let output_dir = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Mochi Hako");
+    std::fs::create_dir_all(&output_dir)
+        .map_err(|error| format!("Failed to prepare wallpaper directory: {error}"))?;
+    let converted = output_dir.join("wallpaper.png");
+    image
+        .save_with_format(&converted, ImageFormat::Png)
+        .map_err(|error| format!("Failed to convert image to PNG: {error}"))?;
+    Ok(converted)
+}
 
+fn set_desktop_wallpaper(wallpaper_path: &Path) -> Result<(), String> {
     let wide: Vec<u16> = wallpaper_path
         .as_os_str()
         .encode_wide()
@@ -818,5 +819,59 @@ pub fn set_wallpaper(path: &Path) -> Result<(), String> {
             SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
         )
     };
-    result.map_err(|error| format!("Failed to set wallpaper: {error}"))
+    result.map_err(|error| format!("Failed to set desktop wallpaper: {error}"))
+}
+
+fn set_lockscreen_wallpaper(wallpaper_path: &Path) -> Result<(), String> {
+    let escaped_path = wallpaper_path.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "$p = '{escaped_path}'; \
+         [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null; \
+         $f = [Windows.Storage.StorageFile]::GetFileFromPathAsync($p).GetAwaiter().GetResult(); \
+         [Windows.System.UserProfile.LockScreen,Windows.System.UserProfile,ContentType=WindowsRuntime] | Out-Null; \
+         [Windows.System.UserProfile.LockScreen]::SetImageFileAsync($f).GetAwaiter().GetResult();"
+    );
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .map_err(|error| format!("Failed to run PowerShell: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if detail.is_empty() {
+            "Failed to set lock screen image".to_string()
+        } else {
+            format!("Failed to set lock screen image: {detail}")
+        })
+    }
+}
+
+pub fn set_wallpaper(
+    path: &Path,
+    target: crate::models::WallpaperTarget,
+) -> Result<(), String> {
+    use crate::models::WallpaperTarget;
+
+    let prepared = prepare_wallpaper_image(path)?;
+    match target {
+        WallpaperTarget::Desktop => set_desktop_wallpaper(&prepared),
+        WallpaperTarget::Lockscreen => set_lockscreen_wallpaper(&prepared),
+        WallpaperTarget::Both => {
+            let desktop_result = set_desktop_wallpaper(&prepared);
+            let lockscreen_result = set_lockscreen_wallpaper(&prepared);
+            match (desktop_result, lockscreen_result) {
+                (Ok(()), Ok(())) => Ok(()),
+                (Ok(()), Err(error)) => {
+                    Err(format!("Desktop wallpaper set, but lock screen failed: {error}"))
+                }
+                (Err(error), Ok(())) => {
+                    Err(format!("Lock screen set, but desktop wallpaper failed: {error}"))
+                }
+                (Err(desktop_error), Err(lockscreen_error)) => Err(format!(
+                    "Desktop wallpaper: {desktop_error}; lock screen: {lockscreen_error}"
+                )),
+            }
+        }
+    }
 }

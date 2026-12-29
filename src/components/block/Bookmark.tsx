@@ -131,9 +131,6 @@ export default function Bookmark({
       <header className="bookmark-page__header">
         <div className="min-w-0">
           <h1 className="md-headline-small">{t("Bookmarks")}</h1>
-          <p className="md-body-medium opacity-70">
-            {t("Review and open your bookmarked files and folders.")}
-          </p>
         </div>
       </header>
 
@@ -269,15 +266,6 @@ export default function Bookmark({
                     className="ml-auto flex shrink-0 items-center gap-1"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    <Button
-                      icon={properties?.is_dir ? "folder_open" : "open_in_new"}
-                      variant="tonal"
-                      size="sm"
-                      disabled={!properties}
-                      onClick={() => openItem(item)}
-                    >
-                      {t("Open")}
-                    </Button>
                     <Button
                       icon="bookmark_remove"
                       variant="text"

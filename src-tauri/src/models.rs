@@ -116,3 +116,11 @@ pub struct OpenWithApp {
     pub icon: Option<String>,
     pub is_default: bool,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WallpaperTarget {
+    Desktop,
+    Lockscreen,
+    Both,
+}

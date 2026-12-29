@@ -63,21 +63,14 @@ export default function Settings() {
       <div className="settings-page flex flex-col gap-6 p-4 sm:p-8">
         <header>
           <h1 className="md-headline-small">{t("Settings")}</h1>
-          <p className="md-body-medium opacity-70">
-            {t("Apply language and appearance preferences")}
-          </p>
         </header>
         <hr style={{ borderColor: "var(--md-sys-color-surface-container-high)" }} />
 
         <section className="flex flex-col gap-3">
           <div>
             <h2 className="md-title-large">{t("Language")}</h2>
-            <p className="md-body-medium opacity-70">
-              {t("Choose the app display language")}
-            </p>
           </div>
           <Select
-            label={t("Language")}
             options={languageOptions}
             value={language}
             onChange={(value) => {
@@ -92,9 +85,6 @@ export default function Settings() {
         <section className="flex flex-col gap-3">
           <div>
             <h2 className="md-title-large">{t("Theme")}</h2>
-            <p className="md-body-medium opacity-70">
-              {t("Choose how the app looks")}
-            </p>
           </div>
 
           <div className="settings-theme-layout">

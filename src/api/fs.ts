@@ -104,6 +104,8 @@ export type OpenWithApp = {
   is_default: boolean;
 };
 
+export type WallpaperTarget = "desktop" | "lockscreen" | "both";
+
 export function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -150,8 +152,8 @@ export const fsApi = {
   getSystemTheme: () =>
     invoke<SystemThemeInfo>("get_system_theme"),
 
-  setWallpaper: (path: string) =>
-    invoke<void>("set_wallpaper", { path }),
+  setWallpaper: (path: string, target: WallpaperTarget = "desktop") =>
+    invoke<void>("set_wallpaper", { path, target }),
 
   scanLargeFilesBatch: (directories: string[], minimumSize: number) =>
     invoke<LargeFileScanBatch>("scan_large_files_batch", {
