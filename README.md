@@ -50,7 +50,6 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 
   * Browse USB-connected Android phones that expose MTP.
 
-* **Built-in Component Showcase:** Includes a dedicated showcase view to preview and test the custom `expressive` UI components.
 
 ## 🗺️ Roadmap
 
@@ -62,7 +61,6 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 
 * Browse and extract archive files.
 
-* Register Mochi Hako as a default application for supported file types.
 
 ## 🛠️ Tech Stack
 
@@ -71,10 +69,6 @@ A modern, expressive desktop file manager built with **Tauri**, **React**, and *
 * **Backend:** Rust, Tauri
 
 * **Platform Support:** Linux (primary focus), Windows
-
-### USB phones
-
-Unlock the Android phone and select **File transfer (MTP)** in its USB settings. On Windows, confirm that it appears in File Explorer or Device Manager under **Portable Devices**; if not, update or reinstall its MTP driver. On Linux, the system must allow USB access through its udev rules. If the desktop exposes the phone through GVFS, Mochi Hako uses that mount; otherwise, close apps that already hold an exclusive MTP connection. iPhone/PTP browsing is not supported.
 
 ## 📁 Project Structure
 

@@ -115,6 +115,36 @@ function FileComponent({
     : "var(--md-sys-color-surface)";
   const iconShape = iconShapeMap[file.type] ?? "circle";
   const iconName = iconMap[file.type] || "insert_drive_file";
+  const dragImage = (
+    <span
+      data-file-drag-image
+      aria-hidden="true"
+      className="fixed -left-[10000px] -top-[10000px] inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl"
+      style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+    >
+      <ExpressiveShape
+        shape={iconShape}
+        size={48}
+        fill={iconShapeFill}
+        style={{ position: "absolute" }}
+      />
+      {appIcon ? (
+        <img
+          src={appIcon}
+          alt=""
+          draggable={false}
+          className="relative h-7 w-7 object-contain"
+        />
+      ) : (
+        <Icon
+          name={iconName}
+          size={30}
+          filled={!isSelected}
+          style={{ color: iconForeground, position: "relative" }}
+        />
+      )}
+    </span>
+  );
 
   const dropHighlightClass = isDropTarget
     ? "ring-2 ring-[var(--md-sys-color-primary)] !bg-[color-mix(in_srgb,var(--md-sys-color-primary)_14%,transparent)]"
@@ -138,7 +168,16 @@ function FileComponent({
         handleFileDoubleClick(file);
       }
     },
-    onDragStart: (e: React.DragEvent<HTMLElement>) => onDragStartItem?.(e, file),
+    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      const image = e.currentTarget.querySelector<HTMLElement>(
+        "[data-file-drag-image]",
+      );
+      if (image) {
+        const bounds = image.getBoundingClientRect();
+        e.dataTransfer.setDragImage(image, bounds.width / 2, bounds.height / 2);
+      }
+      onDragStartItem?.(e, file);
+    },
     onDragEnd: () => onDragEndItem?.(),
     onDragOver: file.is_dir
       ? (e: React.DragEvent<HTMLElement>) => onDragOverFolder?.(e, file)
@@ -214,6 +253,7 @@ function FileComponent({
             {trailingText(sortValue)}
           </span>
         )}
+        {dragImage}
       </div>
     );
   }
@@ -284,6 +324,7 @@ function FileComponent({
       >
         {file.name}
       </p>
+      {dragImage}
 
       {isBookmarked && (
         <span

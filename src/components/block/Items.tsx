@@ -69,8 +69,16 @@ export default function Items({
     openItem,
   } = useNavigation();
   const dragDrop = useDragDrop();
+  const dragDropRef = useRef(dragDrop);
+  dragDropRef.current = dragDrop;
+  const draggingPathsRef = useRef<string[]>([]);
+  const externalDragStartedRef = useRef(false);
   const { isBookmarked, bookmarkPaths, unbookmarkPaths } = useBookmarks();
   const { language, t } = usePreferences();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const showSnackbarRef = useRef(showSnackbar);
+  showSnackbarRef.current = showSnackbar;
   const DISPLAY_OPTIONS: {
     value: "list" | "grid";
     icon: string;
@@ -281,12 +289,15 @@ export default function Items({
       event.dataTransfer.setData("application/x-fm-paths", JSON.stringify(paths));
       event.dataTransfer.setData("text/plain", paths.join("\n"));
       event.dataTransfer.effectAllowed = "copyMove";
+      draggingPathsRef.current = paths;
+      externalDragStartedRef.current = false;
       dragDrop?.setDraggingPaths(paths);
     },
     [dragDrop, items, selectedSet],
   );
 
   const handleDragEndItem = useCallback(() => {
+    draggingPathsRef.current = [];
     dragDrop?.setDraggingPaths([]);
     dragDrop?.setDropTargetPath(null);
   }, [dragDrop]);
@@ -324,6 +335,7 @@ export default function Items({
       if (!raw) return;
       event.preventDefault();
       event.stopPropagation();
+      draggingPathsRef.current = [];
       dragDrop?.setDropTargetPath(null);
       dragDrop?.setDraggingPaths([]);
       try {
@@ -342,29 +354,41 @@ export default function Items({
     [dragDrop],
   );
 
-  // Trigger native OS outbound drag when dragging files outside the app window
+  // Start a native file drag when the in-app drag crosses the webview boundary.
   useEffect(() => {
-    const dragging = dragDrop?.draggingPaths ?? [];
-    if (dragging.length === 0) return;
-
     const handleDocDragLeave = (event: DragEvent) => {
+      const paths = draggingPathsRef.current;
       const leavingWindow =
         event.relatedTarget === null &&
         (event.clientX <= 0 ||
           event.clientY <= 0 ||
-          event.clientX >= window.innerWidth ||
-          event.clientY >= window.innerHeight);
-      if (leavingWindow) {
-        const pathsToDrag = [...dragging];
-        dragDrop?.setDraggingPaths([]);
-        dragDrop?.setDropTargetPath(null);
-        fsApi.startExternalDrag(pathsToDrag).catch(() => {});
-      }
+          event.clientX >= document.documentElement.clientWidth ||
+          event.clientY >= document.documentElement.clientHeight);
+      if (!leavingWindow || paths.length === 0 || externalDragStartedRef.current) return;
+
+      externalDragStartedRef.current = true;
+      const pathsToDrag = [...paths];
+      draggingPathsRef.current = [];
+      dragDropRef.current?.setDraggingPaths([]);
+      dragDropRef.current?.setDropTargetPath(null);
+      fsApi
+        .startExternalDrag(pathsToDrag)
+        .catch((error) => {
+          showSnackbarRef.current(
+            tRef.current("Failed to drag file: {error}", {
+              error: String(error),
+            }),
+            "error",
+          );
+        })
+        .finally(() => {
+          externalDragStartedRef.current = false;
+        });
     };
 
-    document.addEventListener("dragleave", handleDocDragLeave);
-    return () => document.removeEventListener("dragleave", handleDocDragLeave);
-  }, [dragDrop]);
+    window.addEventListener("dragleave", handleDocDragLeave, true);
+    return () => window.removeEventListener("dragleave", handleDocDragLeave, true);
+  }, []);
 
   const toContextTarget = useCallback(
     (item: FileItem): ContextMenuTarget => ({
