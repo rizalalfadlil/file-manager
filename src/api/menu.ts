@@ -13,9 +13,34 @@ export type ContextMenuTarget = {
   modified?: number | null;
 };
 
+const WALLPAPER_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "bmp",
+  "ico",
+]);
+
+export function isWallpaperImage(
+  target: Pick<ContextMenuTarget, "kind" | "path" | "type">,
+): boolean {
+  if (
+    target.kind !== "file" ||
+    target.type !== "image" ||
+    target.path.startsWith("mtp://")
+  ) {
+    return false;
+  }
+  const extension = target.path.split(".").pop()?.toLowerCase();
+  return Boolean(extension && WALLPAPER_EXTENSIONS.has(extension));
+}
+
 export type ContextMenuActions = {
   onOpen: (target: ContextMenuTarget) => void;
   onOpenWith?: (target: ContextMenuTarget) => void;
+  onSetWallpaper?: (target: ContextMenuTarget) => void;
   onRename: (targets: ContextMenuTarget[]) => void;
   onProperties: (targets: ContextMenuTarget[]) => void;
   onCopy: (targets: ContextMenuTarget[]) => void;
@@ -99,6 +124,14 @@ export const getContextMenuItems = (
         label: t("Open with..."),
         icon: "open_with",
         onSelect: () => actions.onOpenWith?.(target),
+      });
+    }
+    if (actions.onSetWallpaper && isWallpaperImage(target)) {
+      items.push({
+        id: "set-wallpaper",
+        label: t("Set as Wallpaper"),
+        icon: "wallpaper",
+        onSelect: () => actions.onSetWallpaper?.(target),
       });
     }
   }

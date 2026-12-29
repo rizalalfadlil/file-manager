@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
 use std::io::Cursor;
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,7 +23,10 @@ use windows::Win32::UI::Shell::{
     AssocQueryStringW, SHGetFileInfoW, ShellExecuteW, ASSOCF_NONE, ASSOCSTR_EXECUTABLE,
     ASSOCSTR_FRIENDLYAPPNAME, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES,
 };
-use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO, SW_NORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyIcon, GetIconInfo, SystemParametersInfoW, HICON, ICONINFO, SPIF_SENDCHANGE,
+    SPIF_UPDATEINIFILE, SPI_SETDESKWALLPAPER, SW_NORMAL,
+};
 
 use crate::models::OpenWithApp;
 
@@ -774,4 +778,45 @@ pub fn get_system_theme() -> crate::models::SystemThemeInfo {
     };
 
     crate::models::SystemThemeInfo { mode, accent_color }
+}
+
+pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    // SystemParametersInfoW only accepts BMP, JPEG, and PNG files directly.
+    let wallpaper_path = if matches!(extension.as_str(), "bmp" | "jpg" | "jpeg" | "png") {
+        path.to_path_buf()
+    } else {
+        let image = image::open(path).map_err(|error| format!("Failed to decode image: {error}"))?;
+        let output_dir = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Mochi Hako");
+        std::fs::create_dir_all(&output_dir)
+            .map_err(|error| format!("Failed to prepare wallpaper directory: {error}"))?;
+        let converted = output_dir.join("wallpaper.png");
+        image
+            .save_with_format(&converted, ImageFormat::Png)
+            .map_err(|error| format!("Failed to convert image to PNG: {error}"))?;
+        converted
+    };
+
+    let wide: Vec<u16> = wallpaper_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let result = unsafe {
+        SystemParametersInfoW(
+            SPI_SETDESKWALLPAPER,
+            0,
+            Some(wide.as_ptr() as *mut std::ffi::c_void),
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
+        )
+    };
+    result.map_err(|error| format!("Failed to set wallpaper: {error}"))
 }

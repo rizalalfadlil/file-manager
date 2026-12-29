@@ -28,6 +28,7 @@ pub fn run() {
             browse::get_file_app_icons,
             browse::search_directory,
             browse::get_system_theme,
+            browse::set_wallpaper,
             browse::scan_large_files_batch,
             // File operation commands (API ready)
             fs_ops::create_file,

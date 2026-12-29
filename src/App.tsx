@@ -466,6 +466,18 @@ function AppContent() {
     );
   };
 
+  const setImageAsWallpaper = (target: ContextMenuTarget) => {
+    fsApi
+      .setWallpaper(target.path)
+      .then(() => showSnackbar(t("Wallpaper set"), "wallpaper"))
+      .catch((error) =>
+        showSnackbar(
+          t("Failed to set wallpaper: {error}", { error: String(error) }),
+          "error",
+        ),
+      );
+  };
+
   const contextMenuItems = getContextMenuItems(
     contextTargets,
     contextMenu.pasteDestination,
@@ -497,6 +509,7 @@ function AppContent() {
           isDir: target.kind === "folder" || target.kind === "drive",
         });
       },
+      onSetWallpaper: setImageAsWallpaper,
       onRename: openRenameDialog,
       onProperties: openPropertiesDialog,
       onCopy: copyItems,
@@ -843,6 +856,7 @@ function AppContent() {
         setOpenWithOrigin(origin ?? null);
         setOpenWithTarget(target);
       }}
+      onSetWallpaper={setImageAsWallpaper}
       showSnackbar={showSnackbar}
     />),
     "settings": <Settings />,

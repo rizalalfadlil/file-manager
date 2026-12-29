@@ -22,7 +22,7 @@ import { useNavigation } from "../../api/navigation";
 import NavigationBreadcrumb from "./NavigationBreadcrumb";
 import File from "./File";
 import HomeCard from "./HomeCard";
-import { ContextMenuTarget } from "../../api/menu";
+import { ContextMenuTarget, isWallpaperImage } from "../../api/menu";
 import { useBookmarks } from "../../api/bookmarks";
 import { usePreferences } from "../../api/preferences";
 import { isInvalidDropTarget, useDragDrop } from "../../api/dragDrop";
@@ -42,6 +42,7 @@ type ItemsProps = {
   onPaste: (destination?: string) => void;
   onDelete: (targets: ContextMenuTarget[]) => void;
   onOpenWith?: (target: OpenWithTarget, origin?: DialogOriginRect | null) => void;
+  onSetWallpaper?: (target: ContextMenuTarget) => void;
   showSnackbar: (message: string, icon?: string) => void;
 };
 
@@ -57,6 +58,7 @@ export default function Items({
   onPaste,
   onDelete,
   onOpenWith,
+  onSetWallpaper,
   showSnackbar,
 }: ItemsProps) {
   const {
@@ -757,6 +759,18 @@ export default function Items({
               }
             },
           },
+          ...(selectedItem && onSetWallpaper && isWallpaperImage(toContextTarget(selectedItem))
+            ? [
+              {
+                id: "set-wallpaper",
+                icon: "wallpaper",
+                ariaLabel: t("Set as Wallpaper"),
+                onClick: () => {
+                  onSetWallpaper(toContextTarget(selectedItem));
+                },
+              },
+            ]
+            : []),
           {
             id: "bookmark",
             icon: allSelectedBookmarked ? "bookmark_remove" : "bookmark_add",

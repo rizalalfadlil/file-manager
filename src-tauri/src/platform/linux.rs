@@ -1,8 +1,11 @@
 use std::collections::HashMap;
 use std::fs::Metadata;
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 pub fn is_hidden(path: &Path, _metadata: &Metadata) -> bool {
     path.file_name()
@@ -546,6 +549,342 @@ pub fn get_system_theme() -> crate::models::SystemThemeInfo {
     }
 }
 
+fn run_wallpaper_command(bin: &str, args: &[&str]) -> Option<Result<(), String>> {
+    match Command::new(bin).args(args).output() {
+        Ok(output) if output.status.success() => Some(Ok(())),
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let detail = if !stderr.is_empty() { stderr } else { stdout };
+            Some(Err(if detail.is_empty() {
+                format!("{bin} exited with {status}", status = output.status)
+            } else {
+                format!("{bin}: {detail}")
+            }))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => Some(Err(format!("Failed to run {bin}: {error}"))),
+    }
+}
+
+fn file_uri(path: &Path) -> String {
+    let encoded: String = path
+        .to_string_lossy()
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/') {
+                (byte as char).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect();
+    format!("file://{encoded}")
+}
+
+fn desktop_env() -> String {
+    ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"]
+        .iter()
+        .find_map(|key| {
+            std::env::var(key)
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+        })
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+fn set_gsettings_wallpaper(
+    path: &Path,
+    schema: &str,
+    key: &str,
+    as_uri: bool,
+) -> Option<Result<(), String>> {
+    let value = if as_uri {
+        file_uri(path)
+    } else {
+        path.to_string_lossy().into_owned()
+    };
+    let result = run_wallpaper_command("gsettings", &["set", schema, key, &value])?;
+    if result.is_ok() && schema == "org.gnome.desktop.background" {
+        // GNOME 42+ uses picture-uri-dark when the dark color scheme is active.
+        if let Some(Err(error)) = run_wallpaper_command(
+            "gsettings",
+            &["set", schema, "picture-uri-dark", &value],
+        ) {
+            eprintln!("Could not set dark GNOME wallpaper: {error}");
+        }
+    }
+    Some(result)
+}
+
+fn set_gnome_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    set_gsettings_wallpaper(path, "org.gnome.desktop.background", "picture-uri", true)
+}
+
+fn set_cinnamon_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    set_gsettings_wallpaper(path, "org.cinnamon.desktop.background", "picture-uri", true)
+}
+
+fn set_mate_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    set_gsettings_wallpaper(path, "org.mate.background", "picture-filename", false)
+}
+
+fn set_plasma_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    let path_str = path.to_string_lossy().into_owned();
+    if let Some(result) = run_wallpaper_command("plasma-apply-wallpaperimage", &[&path_str]) {
+        return Some(result);
+    }
+
+    let script = format!(
+        "var allDesktops = desktops(); \
+         for (i = 0; i < allDesktops.length; i++) {{ \
+             d = allDesktops[i]; \
+             d.wallpaperPlugin = \"org.kde.image\"; \
+             d.currentConfigGroup = Array(\"Wallpaper\", \"org.kde.image\", \"General\"); \
+             d.writeConfig(\"Image\", \"{}\"); \
+         }}",
+        file_uri(path)
+    );
+    for (bin, args) in [
+        (
+            "qdbus6",
+            [
+                "org.kde.plasmashell",
+                "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript",
+            ],
+        ),
+        (
+            "qdbus-qt6",
+            [
+                "org.kde.plasmashell",
+                "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript",
+            ],
+        ),
+        (
+            "qdbus",
+            [
+                "org.kde.plasmashell",
+                "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript",
+            ],
+        ),
+    ] {
+        let mut call_args = args.to_vec();
+        call_args.push(script.as_str());
+        if let Some(result) = run_wallpaper_command(bin, &call_args) {
+            return Some(result);
+        }
+    }
+
+    run_wallpaper_command(
+        "dbus-send",
+        &[
+            "--session",
+            "--dest=org.kde.plasmashell",
+            "--type=method_call",
+            "/PlasmaShell",
+            "org.kde.PlasmaShell.evaluateScript",
+            &format!("string:{script}"),
+        ],
+    )
+}
+
+fn set_xfce_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    let path_str = path.to_string_lossy().into_owned();
+    let list = match Command::new("xfconf-query")
+        .args(["-c", "xfce4-desktop", "-l"])
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        }
+        Ok(output) => {
+            return Some(Err(format!(
+                "xfconf-query: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => return Some(Err(format!("xfconf-query: {error}"))),
+    };
+
+    let properties: Vec<&str> = list
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.ends_with("/last-image"))
+        .collect();
+    if properties.is_empty() {
+        return run_wallpaper_command(
+            "xfconf-query",
+            &[
+                "-c",
+                "xfce4-desktop",
+                "-p",
+                "/backdrop/screen0/monitor0/workspace0/last-image",
+                "-s",
+                &path_str,
+            ],
+        );
+    }
+
+    for property in properties {
+        if let Some(Err(error)) = run_wallpaper_command(
+            "xfconf-query",
+            &["-c", "xfce4-desktop", "-p", property, "-s", &path_str],
+        ) {
+            return Some(Err(error));
+        }
+    }
+    Some(Ok(()))
+}
+
+fn set_lxde_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    run_wallpaper_command("pcmanfm", &["--set-wallpaper", &path.to_string_lossy()])
+}
+
+fn set_feh_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    run_wallpaper_command("feh", &["--bg-fill", &path.to_string_lossy()])
+}
+
+fn set_swww_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    run_wallpaper_command(
+        "swww",
+        &["img", "--transition-type", "none", &path.to_string_lossy()],
+    )
+}
+
+fn setwallpaper_command(path: &Path) -> Option<Result<(), String>> {
+    run_wallpaper_command("setwallpaper", &[&path.to_string_lossy()])
+}
+
+fn set_swaybg_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    let _ = Command::new("pkill").args(["-x", "swaybg"]).status();
+    Some(
+        Command::new("swaybg")
+            .arg("-i")
+            .arg(path)
+            .args(["-m", "fill"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("swaybg: {error}")),
+    )
+}
+
+fn hyprpaper_socket_path() -> Option<PathBuf> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)?;
+    if let Ok(signature) = std::env::var("HYPRLAND_INSTANCE_SIGNATURE") {
+        let candidate = runtime
+            .join("hypr")
+            .join(signature)
+            .join(".hyprpaper.sock");
+        if candidate.exists() {
+            return Some(candidate);
+        }
+    }
+    let fallback = runtime.join(".hyprpaper.sock");
+    fallback.exists().then_some(fallback)
+}
+
+fn set_hyprpaper_wallpaper(path: &Path) -> Option<Result<(), String>> {
+    let socket = hyprpaper_socket_path()?;
+    let mut stream = match UnixStream::connect(&socket) {
+        Ok(stream) => stream,
+        Err(error) => return Some(Err(format!("hyprpaper IPC: {error}"))),
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let command = format!("wallpaper , {}\n", path.display());
+    if let Err(error) = stream.write_all(command.as_bytes()) {
+        return Some(Err(format!("hyprpaper IPC: {error}")));
+    }
+    let mut buf = [0u8; 256];
+    let response = match stream.read(&mut buf) {
+        Ok(count) => String::from_utf8_lossy(&buf[..count]).trim().to_string(),
+        Err(_) => String::new(),
+    };
+    if response.to_ascii_lowercase().starts_with("err") {
+        Some(Err(format!("hyprpaper: {response}")))
+    } else {
+        Some(Ok(()))
+    }
+}
+
+pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+    let desktop = desktop_env();
+    let candidates: Vec<(&str, fn(&Path) -> Option<Result<(), String>>)> =
+        if desktop.contains("hyprland") {
+            vec![
+                ("hyprpaper", set_hyprpaper_wallpaper),
+                ("swww", set_swww_wallpaper),
+                ("swaybg", set_swaybg_wallpaper),
+            ]
+        } else if desktop.contains("gnome")
+            || desktop.contains("unity")
+            || desktop.contains("budgie")
+            || desktop.contains("pantheon")
+            || desktop.contains("ubuntu")
+        {
+            vec![("GNOME", set_gnome_wallpaper), ("XFCE", set_xfce_wallpaper)]
+        } else if desktop.contains("plasma") || desktop.contains("kde") {
+            vec![("Plasma", set_plasma_wallpaper), ("GNOME", set_gnome_wallpaper)]
+        } else if desktop.contains("xfce") {
+            vec![("XFCE", set_xfce_wallpaper), ("GNOME", set_gnome_wallpaper)]
+        } else if desktop.contains("cinnamon") {
+            vec![
+                ("Cinnamon", set_cinnamon_wallpaper),
+                ("GNOME", set_gnome_wallpaper),
+            ]
+        } else if desktop.contains("mate") {
+            vec![("MATE", set_mate_wallpaper), ("GNOME", set_gnome_wallpaper)]
+        } else if desktop.contains("lxde") || desktop.contains("lxqt") {
+            vec![
+                ("LXDE", set_lxde_wallpaper),
+                ("GNOME", set_gnome_wallpaper),
+                ("XFCE", set_xfce_wallpaper),
+            ]
+        } else if desktop.contains("sway") {
+            vec![
+                ("swww", set_swww_wallpaper),
+                ("swaybg", set_swaybg_wallpaper),
+                ("hyprpaper", set_hyprpaper_wallpaper),
+            ]
+        } else {
+            vec![
+                ("setwallpaper", setwallpaper_command),
+                ("GNOME", set_gnome_wallpaper),
+                ("XFCE", set_xfce_wallpaper),
+                ("Plasma", set_plasma_wallpaper),
+                ("Cinnamon", set_cinnamon_wallpaper),
+                ("MATE", set_mate_wallpaper),
+                ("LXDE", set_lxde_wallpaper),
+                ("swww", set_swww_wallpaper),
+                ("feh", set_feh_wallpaper),
+            ]
+        };
+
+    let mut errors = Vec::new();
+    for (name, method) in candidates {
+        match method(path) {
+            Some(Ok(())) => return Ok(()),
+            Some(Err(error)) => errors.push(format!("{name}: {error}")),
+            None => {}
+        }
+    }
+
+    Err(format!(
+        "No supported wallpaper method succeeded on this desktop{}",
+        if errors.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", errors.join("; "))
+        }
+    ))
+}
+
 #[cfg(test)]
 mod system_theme_tests {
     use super::*;
@@ -672,5 +1011,13 @@ BackgroundNormal=#bbc7b5
         assert_eq!(normalize_hex("#ABC").as_deref(), Some("#aabbcc"));
         assert_eq!(normalize_hex("#1F201EFF").as_deref(), Some("#1f201e"));
         assert_eq!(normalize_hex("'blue'"), None);
+    }
+
+    #[test]
+    fn encodes_wallpaper_file_uris() {
+        assert_eq!(
+            file_uri(Path::new("/home/user/Pictures/my wall #1.png")),
+            "file:///home/user/Pictures/my%20wall%20%231.png"
+        );
     }
 }

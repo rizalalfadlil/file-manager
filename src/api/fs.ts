@@ -150,6 +150,9 @@ export const fsApi = {
   getSystemTheme: () =>
     invoke<SystemThemeInfo>("get_system_theme"),
 
+  setWallpaper: (path: string) =>
+    invoke<void>("set_wallpaper", { path }),
+
   scanLargeFilesBatch: (directories: string[], minimumSize: number) =>
     invoke<LargeFileScanBatch>("scan_large_files_batch", {
       directories,
