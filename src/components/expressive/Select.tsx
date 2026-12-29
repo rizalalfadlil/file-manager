@@ -16,7 +16,7 @@ export interface SelectOption {
 }
 
 export interface SelectProps {
-  label: string;
+  label?: string;
   options: SelectOption[];
   value?: string;
   defaultValue?: string;
@@ -284,13 +284,15 @@ export const Select: React.FC<SelectProps> = ({
         className={`md-select md-select--${variant} ${open ? "is-open" : ""} ${className}`}
         style={style}
       >
-        <label
-          id={labelId}
-          htmlFor={controlId}
-          className="md-label-medium md-select__label"
-        >
-          {label}
-        </label>
+        {label && (
+          <label
+            id={labelId}
+            htmlFor={controlId}
+            className="md-label-medium md-select__label"
+          >
+            {label}
+          </label>
+        )}
         <button
           id={controlId}
           ref={triggerRef}

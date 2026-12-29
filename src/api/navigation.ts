@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   BreadcrumbItem,
   DriveInfo,
@@ -71,16 +72,18 @@ export function NavigationProvider({
         }
         unlisten = unlistenFn;
 
-        const [folders, driveList] = await Promise.all([
+        const [folders, driveList, startupPath] = await Promise.all([
           fsApi.getStandardFolders().catch(() => null),
           fsApi.listDrives().catch(() => [] as DriveInfo[]),
+          invoke<string | null>("get_startup_path").catch(() => null),
         ]);
         if (disposed) return;
 
         setStandardFolders(folders);
         const initialDrives = latestDrives ?? driveList;
         setDrives(initialDrives);
-        const initial = folders?.home ?? initialDrives[0]?.mount_point ?? "";
+        const initial =
+          startupPath ?? folders?.home ?? initialDrives[0]?.mount_point ?? "";
         if (initial) {
           setHistory([initial]);
           setHistoryIndex(0);
